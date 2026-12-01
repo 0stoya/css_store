@@ -34,6 +34,7 @@ export type CreditOrder = {
   status: string;
   company_id: number;
   creator_company_user_id: number;
+  creator_name?: string | null;
   grand_total: number;
   shipping_method: string | null;
   payment_method: string | null;
@@ -129,7 +130,7 @@ const CREDIT_ORDER_LIST = /* GraphQL */ `
     css_credit_orders(scope: $scope, currentPage: $currentPage, pageSize: $pageSize) {
       total_count
       page_info { page_size current_page total_pages }
-      items { ${CREDIT_ORDER_FIELDS} }
+      items { ${CREDIT_ORDER_FIELDS} creator_name }
     }
   }
 `;
@@ -152,6 +153,7 @@ const CREDIT_ORDER_DETAIL = /* GraphQL */ `
     }
     css_credit_order(number: $number) {
       ${CREDIT_ORDER_FIELDS}
+      creator_name
       comments {
         comment_id
         creator_company_user_id
@@ -210,6 +212,16 @@ export function getCreditOrders(token: string, scope: CreditOrderScope, currentP
     { scope, currentPage, pageSize },
     token,
   );
+}
+
+/** The actual authorized queue read is also proof of access, including an empty queue. */
+export async function getCreditOrdersIfAllowed(token: string, scope: CreditOrderScope, currentPage: number, pageSize = 10) {
+  try {
+    return await getCreditOrders(token, scope, currentPage, pageSize);
+  } catch (error) {
+    if (error instanceof MagentoGraphQLError && error.category === "graphql-authorization") return null;
+    throw error;
+  }
 }
 
 export function getCreditOrder(token: string, number: string) {
