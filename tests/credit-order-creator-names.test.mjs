@@ -44,7 +44,7 @@ test("one customer-authorized directory lookup resolves only the visible orders'
   const result = await api.getCreditOrderCreatorLabels("customer-token", context, [
     order(1, 12), order(2, 13), order(3, 12), order(4, 9), order(5, 14), order(6, 99),
   ]);
-  assert.deepEqual(Array.from(result.entries()), [
+  assert.deepEqual(Array.from(result, ([id, label]) => [id, label]), [
     [1, "Jamie Jones"], [2, "Robin Brown"], [3, "Jamie Jones"], [4, "Alex Smith"],
     [5, "Another company user"], [6, "Another company user"],
   ]);
@@ -60,7 +60,7 @@ test("own orders, empty lists, invalid creators and other-company orders do not 
   const labels = await api.getCreditOrderCreatorLabels("token", context, [
     order(1, 9), order(2, 0), order(3, 12, 26), order(4, 9, 26),
   ]);
-  assert.deepEqual(Array.from(labels.entries()), [
+  assert.deepEqual(Array.from(labels, ([id, label]) => [id, label]), [
     [1, "Alex Smith"], [2, "Name unavailable"], [3, "Name unavailable"], [4, "Name unavailable"],
   ]);
   assert.equal(calls.length, 0);
