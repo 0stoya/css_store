@@ -1,17 +1,15 @@
 import Link from "next/link";
 import { ArrowRight, CircleCheckBig, Clock3, FileText, UserRound, WalletCards } from "lucide-react";
 import { CataloguePagination } from "@/components/catalogue-pagination";
-import { getCustomerContext } from "@/lib/magento/context";
 import {
   canUseCreditOrderScope,
   getCreditOrders,
+  getCreditOrdersIfAllowed,
   type CreditOrder,
   type CreditOrderScope,
 } from "@/lib/magento/credit-orders";
-import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
-import { formatCreditOrderDateTime, readableCreditOrderStatus } from "./presentation";
-import { CreditOrderCreatorName } from "./creator-name";
+import { creditOrderCreatorLabel, formatCreditOrderDateTime, readableCreditOrderStatus } from "./presentation";
 import styles from "./credit-orders.module.css";
 
 export const metadata = { title: "Credit orders" };
@@ -58,24 +56,30 @@ export default async function CreditOrdersPage({
   const requested = requestedScope(params.scope);
   const page = positivePage(params.page);
 
-  const [ctx, myAllowed, companyAllowed, approvalAllowed, poAllowed] = await Promise.all([
-    getCustomerContext(token),
-    canUseCreditOrderScope(token, "MY"),
-    canUseCreditOrderScope(token, "COMPANY"),
-    canUseCreditOrderScope(token, "APPROVAL"),
-    canUseCreditOrderScope(token, "PO"),
-  ]);
-
+  // The approvals view has no scope tabs. Its own authorized data is proof
+  // of access; do not make managers wait for four unrelated scope probes.
+  const approvalData = requested === "APPROVAL"
+    ? await getCreditOrdersIfAllowed(token, "APPROVAL", page, PAGE_SIZE)
+    : null;
   const allowedScopes = new Set<CreditOrderScope>();
-  if (myAllowed) allowedScopes.add("MY");
-  if (companyAllowed) allowedScopes.add("COMPANY");
-  if (approvalAllowed) allowedScopes.add("APPROVAL");
-  if (poAllowed) allowedScopes.add("PO");
+  if (approvalData) {
+    allowedScopes.add("APPROVAL");
+  } else {
+    const [myAllowed, companyAllowed, approvalAllowed, poAllowed] = await Promise.all([
+      canUseCreditOrderScope(token, "MY"),
+      canUseCreditOrderScope(token, "COMPANY"),
+      requested === "APPROVAL" ? Promise.resolve(false) : canUseCreditOrderScope(token, "APPROVAL"),
+      canUseCreditOrderScope(token, "PO"),
+    ]);
+    if (myAllowed) allowedScopes.add("MY");
+    if (companyAllowed) allowedScopes.add("COMPANY");
+    if (approvalAllowed) allowedScopes.add("APPROVAL");
+    if (poAllowed) allowedScopes.add("PO");
+  }
 
   const activeScope = allowedScopes.has(requested)
     ? requested
     : SCOPES.find((scope) => allowedScopes.has(scope.value))?.value || null;
-  const selectedCompany = ctx.css_company_context.companies.find((company) => company.selected) || null;
 
   if (!activeScope) {
     return <section className="account-workspace-content stack">
@@ -89,9 +93,9 @@ export default async function CreditOrdersPage({
     </section>;
   }
 
-  const data = await getCreditOrders(token, activeScope, page, PAGE_SIZE);
+  const data = approvalData ?? await getCreditOrders(token, activeScope, page, PAGE_SIZE);
+  const selectedCompany = data.css_company_context.companies.find((company) => company.selected) || null;
   const result = data.css_credit_orders;
-  const creatorLabels = getCreditOrderCreatorLabels(token, data, result.items);
   const currentPage = result.page_info.current_page || page;
   const isApprovalQueue = activeScope === "APPROVAL";
   const isPoQueue = activeScope === "PO";
@@ -152,7 +156,7 @@ export default async function CreditOrdersPage({
             </div>
 
             <div className={styles.orderMeta}>
-              <span className={styles.metaItem}><UserRound size={14} aria-hidden="true"/>Created by <CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></span>
+              <span className={styles.metaItem}><UserRound size={14} aria-hidden="true"/>Created by {creditOrderCreatorLabel(order, data.css_company_context)}</span>
               {order.created_at ? <span className={styles.metaItem}><Clock3 size={14} aria-hidden="true"/>{formatCreditOrderDateTime(order.created_at)}</span> : null}
               {order.order_number ? <span className={styles.softBadge}>Sales order {order.order_number}</span> : null}
               {order.auto_approved ? <span className={styles.softBadge}>Auto approved</span> : null}
