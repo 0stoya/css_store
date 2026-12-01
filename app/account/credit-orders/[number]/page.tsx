@@ -13,6 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { canUseCreditOrderScope, getCreditOrder } from "@/lib/magento/credit-orders";
+import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
 import {
   creditOrderActivityPresentation,
@@ -50,6 +51,8 @@ export default async function CreditOrderPage({
     canUseCreditOrderScope(token, "PO"),
   ]);
   const order = data.css_credit_order;
+  const creatorLabels = await getCreditOrderCreatorLabels(token, data, [order]);
+  const creatorLabel = creatorLabels.get(order.credit_order_id) ?? "Name unavailable";
   // URL error banners are historical responses, not authoritative order state.
   // A later queue conversion may have created a real sales order.
   const staleConversionError = isOutdatedCreditConversionError(
@@ -133,7 +136,8 @@ export default async function CreditOrderPage({
               <span>{formatCreditOrderDateTime(log.created_at)}</span>
             </div>
             {item.detail ? <p>{item.detail}</p> : null}
-            <small>{creditOrderActorLabel(log.actor_company_user_id, currentUser)}</small>
+            <small>{log.activity_type?.toLowerCase() === "submit" && log.actor_company_user_id === order.creator_company_user_id
+              ? creatorLabel : creditOrderActorLabel(log.actor_company_user_id, currentUser)}</small>
           </div>
         </article>;
       })}
@@ -251,7 +255,7 @@ export default async function CreditOrderPage({
       </div>
 
       <dl className={styles.summaryFacts}>
-        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Created by</dt><dd>{creditOrderActorLabel(order.creator_company_user_id, currentUser)}</dd></div></div>
+        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Created by</dt><dd>{creatorLabel}</dd></div></div>
         <div><span className={styles.factIcon}><BadgeCheck size={17} aria-hidden="true"/></span><div><dt>Approvals</dt><dd>{order.approved_by.length}</dd></div></div>
         <div><span className={styles.factIcon}><CalendarClock size={17} aria-hidden="true"/></span><div><dt>Created</dt><dd>{formatCreditOrderDateTime(order.created_at)}</dd></div></div>
         <div><span className={styles.factIcon}><History size={17} aria-hidden="true"/></span><div><dt>Last updated</dt><dd>{formatCreditOrderDateTime(order.updated_at)}</dd></div></div>
