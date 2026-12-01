@@ -11,6 +11,7 @@ import {
 import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
 import { formatCreditOrderDateTime, readableCreditOrderStatus } from "./presentation";
+import { CreditOrderCreatorName } from "./creator-name";
 import styles from "./credit-orders.module.css";
 
 export const metadata = { title: "Credit orders" };
@@ -90,7 +91,7 @@ export default async function CreditOrdersPage({
 
   const data = await getCreditOrders(token, activeScope, page, PAGE_SIZE);
   const result = data.css_credit_orders;
-  const creatorLabels = await getCreditOrderCreatorLabels(token, data, result.items);
+  const creatorLabels = getCreditOrderCreatorLabels(token, data, result.items);
   const currentPage = result.page_info.current_page || page;
   const isApprovalQueue = activeScope === "APPROVAL";
   const isPoQueue = activeScope === "PO";
@@ -151,7 +152,7 @@ export default async function CreditOrdersPage({
             </div>
 
             <div className={styles.orderMeta}>
-              <span className={styles.metaItem}><UserRound size={14} aria-hidden="true"/>Created by {creatorLabels.get(order.credit_order_id) ?? "Name unavailable"}</span>
+              <span className={styles.metaItem}><UserRound size={14} aria-hidden="true"/>Created by <CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></span>
               {order.created_at ? <span className={styles.metaItem}><Clock3 size={14} aria-hidden="true"/>{formatCreditOrderDateTime(order.created_at)}</span> : null}
               {order.order_number ? <span className={styles.softBadge}>Sales order {order.order_number}</span> : null}
               {order.auto_approved ? <span className={styles.softBadge}>Auto approved</span> : null}
