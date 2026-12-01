@@ -6,120 +6,91 @@ import loadTypeScript from "./helpers/load-typescript.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const context = { selected_company_id: 25, selected_company_user_id: 9 };
+const order = { company_id: 25, creator_company_user_id: 12, creator_name: " Jamie Jones " };
+const { creditOrderCreatorLabel } = loadTypeScript(root, "app/account/credit-orders/presentation.ts");
 
-class MagentoGraphQLError extends Error {}
+class MagentoGraphQLError extends Error {
+  constructor(message, category) {
+    super(message);
+    this.category = category;
+  }
+}
 
-const context = {
-  customer: { firstname: " Alex ", lastname: " Smith " },
-  css_company_context: { selected_company_id: 25, selected_company_user_id: 9, companies: [] },
-};
-const order = (credit_order_id, creator_company_user_id, company_id = 25) =>
-  ({ credit_order_id, creator_company_user_id, company_id });
-const directory = {
-  company_id: 25, company_user_id: 9, can_view_users: true,
-  users: [
-    { user_id: 12, customer_id: 9, firstname: "Jamie", lastname: "Jones" },
-    { user_id: 13, customer_id: 12, firstname: "Robin", lastname: "Brown" },
-    { user_id: 14, firstname: "", lastname: "" },
-  ],
-};
-
-function fixture(answer = directory) {
+function fixture(answer) {
   const calls = [];
-  const api = loadTypeScript(root, "lib/magento/credit-order-creators.ts", {
+  const api = loadTypeScript(root, "lib/magento/credit-orders.ts", {
     "@/lib/magento/client": {
       MagentoGraphQLError,
       magentoGraphQL: async (query, variables, token) => {
         calls.push({ query, variables, token });
         if (answer instanceof Error) throw answer;
-        return { css_company_admin: answer };
+        return answer;
       },
     },
   });
   return { api, calls };
 }
 
-test("one customer-authorized directory lookup resolves only the visible orders' company-user identities", async () => {
-  const { api, calls } = fixture();
-  const result = await api.getCreditOrderCreatorLabels("customer-token", context, [
-    order(1, 12), order(2, 13), order(3, 12), order(4, 9), order(5, 14), order(6, 99),
-  ]);
-  assert.deepEqual(Array.from(result, ([id, label]) => [id, label]), [
-    [1, "Jamie Jones"], [2, "Robin Brown"], [3, "Jamie Jones"], [4, "Alex Smith"],
-    [5, "Another company user"], [6, "Another company user"],
-  ]);
+test("use the authorized order name without any directory access", () => {
+  assert.equal(creditOrderCreatorLabel(order, context), "Jamie Jones");
+  assert.equal(creditOrderCreatorLabel({ ...order, creator_name: null }, context), "Another company user");
+  assert.equal(creditOrderCreatorLabel({ ...order, creator_name: null, creator_company_user_id: 9 }, context), "You");
+});
+
+test("never display names for mismatched company or invalid creator context", () => {
+  assert.equal(creditOrderCreatorLabel({ ...order, company_id: 26 }, context), "Name unavailable");
+  assert.equal(creditOrderCreatorLabel({ ...order, creator_company_user_id: 0 }, context), "Name unavailable");
+  assert.equal(creditOrderCreatorLabel(order, { ...context, selected_company_user_id: null }), "Name unavailable");
+});
+
+test("an authorized empty approval queue is a successful read, not an ACL denial", async () => {
+  const data = { css_credit_orders: { items: [], total_count: 0 } };
+  const { api, calls } = fixture(data);
+  assert.equal(await api.getCreditOrdersIfAllowed("token", "APPROVAL", 1), data);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].token, "customer-token");
-  assert.match(calls[0].query, /users\s*\{\s*user_id firstname lastname\s*\}/);
-  assert.doesNotMatch(calls[0].query, /customer_id|email|css_admin_|mutation/);
+  assert.equal(calls[0].variables.scope, "APPROVAL");
+  assert.equal(calls[0].token, "token");
+  assert.match(calls[0].query, /items\s*\{[\s\S]*creator_name/);
+  assert.doesNotMatch(calls[0].query, /css_company_admin/);
 });
 
-test("own orders, empty lists, invalid creators and other-company orders do not need a directory lookup", async () => {
-  const { api, calls } = fixture();
-  assert.equal((await api.getCreditOrderCreatorLabels("token", context, [])).size, 0);
-  const labels = await api.getCreditOrderCreatorLabels("token", context, [
-    order(1, 9), order(2, 0), order(3, 12, 26), order(4, 9, 26),
-  ]);
-  assert.deepEqual(Array.from(labels, ([id, label]) => [id, label]), [
-    [1, "Alex Smith"], [2, "Name unavailable"], [3, "Name unavailable"], [4, "Name unavailable"],
-  ]);
-  assert.equal(calls.length, 0);
-});
-
-test("denied, mismatched or unavailable directory reads never disclose another user's name", async () => {
-  for (const answer of [
-    { ...directory, can_view_users: false },
-    { ...directory, company_id: 26 },
-    { ...directory, company_user_id: 10 },
-    new MagentoGraphQLError("Directory unavailable"),
-  ]) {
-    const { api } = fixture(answer);
-    const labels = await api.getCreditOrderCreatorLabels("token", context, [order(1, 12)]);
-    assert.equal(labels.get(1), "Another company user");
+test("actual approval read falls back only for authorization denial", async () => {
+  const denied = fixture(new MagentoGraphQLError("denied", "graphql-authorization"));
+  assert.equal(await denied.api.getCreditOrdersIfAllowed("token", "APPROVAL", 1), null);
+  for (const error of [new Error("NEXT_REDIRECT"), new MagentoGraphQLError("network", "network")]) {
+    const { api } = fixture(error);
+    await assert.rejects(api.getCreditOrdersIfAllowed("token", "APPROVAL", 1), (err) => err === error);
   }
 });
 
-test("a genuine session redirect or unexpected programming error is not swallowed", async () => {
-  const redirect = new Error("NEXT_REDIRECT");
-  const { api } = fixture(redirect);
-  await assert.rejects(api.getCreditOrderCreatorLabels("token", context, [order(1, 12)]), (error) => error === redirect);
+test("name is requested by list and detail reads but not lifecycle mutations or count probes", async () => {
+  const { api, calls } = fixture({});
+  await api.getCreditOrders("token", "APPROVAL", 1);
+  await api.getCreditOrder("token", "0001");
+  // Deliberately inspect the query even if the synthetic response has no total count.
+  await api.getCreditOrderScopeCount("token", "APPROVAL").catch(() => {});
+  assert.match(calls[0].query, /creator_name/);
+  assert.match(calls[1].query, /creator_name/);
+  assert.doesNotMatch(calls[2].query, /creator_name/);
+  const lib = source("lib/magento/credit-orders.ts");
+  const mutations = lib.slice(lib.indexOf("const ACTION_MUTATIONS"), lib.indexOf("export function getCreditOrders("));
+  assert.doesNotMatch(mutations, /creator_name/);
+  const shared = lib.slice(lib.indexOf("const CREDIT_ORDER_FIELDS"), lib.indexOf("const CREDIT_ORDER_LIST"));
+  assert.doesNotMatch(shared, /creator_name/);
 });
 
-test("both pages start exactly one lookup after authorized data, without awaiting it in the page", () => {
+test("queue skips redundant scope probes on the normal approval path, both pages show the name directly", () => {
   const list = source("app/account/credit-orders/page.tsx");
   const detail = source("app/account/credit-orders/[number]/page.tsx");
-  assert.match(list, /const creatorLabels = getCreditOrderCreatorLabels\(token, data, result\.items\)/);
-  assert.match(detail, /const creatorLabels = getCreditOrderCreatorLabels\(token, data, \[order\]\)/);
-  assert.doesNotMatch(list + detail, /await getCreditOrderCreatorLabels/);
-  assert.equal((list.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
-  assert.equal((detail.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
-  assert.match(list, /Created by <CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
-  assert.match(detail, /<dt>Created by<\/dt><dd><CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
-  assert.match(detail, /log\.activity_type\?\.toLowerCase\(\) === "submit" && log\.actor_company_user_id === order\.creator_company_user_id/);
-  assert.equal((detail.match(/<CreditOrderCreatorName labels=\{creatorLabels\}/g) || []).length, 2);
-});
-
-test("creator component exposes an immediate small fallback and resolves only the requested order from the shared promise", async () => {
-  const Suspense = Symbol("Suspense");
-  const jsx = (type, props) => ({ type, props });
-  const { CreditOrderCreatorName } = loadTypeScript(root, "app/account/credit-orders/creator-name.tsx", {
-    react: { Suspense },
-    "react/jsx-runtime": { jsx, jsxs: jsx },
-  });
-  let resolve;
-  const labels = new Promise((done) => { resolve = done; });
-  const first = CreditOrderCreatorName({ labels, orderId: 1 });
-  const second = CreditOrderCreatorName({ labels, orderId: 2 });
-  const missing = CreditOrderCreatorName({ labels, orderId: 3 });
-  assert.equal(first.type, Suspense);
-  assert.equal(first.props.fallback, "Loading name…");
-  assert.equal(first.props.children.props.labels, labels);
-  assert.equal(second.props.children.props.labels, labels);
-  const firstResult = first.props.children.type(first.props.children.props);
-  const secondResult = second.props.children.type(second.props.children.props);
-  const missingResult = missing.props.children.type(missing.props.children.props);
-  resolve(new Map([[1, "Jamie Jones"], [2, "Robin Brown"]]));
-  assert.deepEqual(await Promise.all([firstResult, secondResult, missingResult]), [
-    "Jamie Jones", "Robin Brown", "Name unavailable",
-  ]);
+  assert.match(list, /requested === "APPROVAL"\s*\? await getCreditOrdersIfAllowed\(token, "APPROVAL", page, PAGE_SIZE\)/);
+  assert.match(list, /if \(approvalData\) \{\s*allowedScopes.add\("APPROVAL"\);\s*\} else \{/);
+  assert.match(list, /approvalData \?\? await getCreditOrders/);
+  assert.match(list, /Created by \{creditOrderCreatorLabel\(order, data.css_company_context\)\}/);
+  assert.match(detail, /const creatorLabel = creditOrderCreatorLabel\(order, data.css_company_context\)/);
+  assert.match(detail, /<dt>Created by<\/dt><dd>\{creatorLabel\}<\/dd>/);
+  assert.match(detail, /messages.from === "approvals" \? canUseCreditOrderScope/);
+  assert.match(detail, /messages.from === "po" \? canUseCreditOrderScope/);
+  assert.match(detail, /log\.actor_company_user_id === order\.creator_company_user_id\s*\? creatorLabel/);
+  assert.doesNotMatch(list + detail, /getCreditOrderCreatorLabels|CreditOrderCreatorName|Loading name/);
 });
