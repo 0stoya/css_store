@@ -13,11 +13,11 @@ import {
   UserRound,
 } from "lucide-react";
 import { canUseCreditOrderScope, getCreditOrder } from "@/lib/magento/credit-orders";
-import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
 import {
   creditOrderActivityPresentation,
   creditOrderActorLabel,
+  creditOrderCreatorLabel,
   creditOrderMethodLabel,
   isOutdatedCreditConversionError,
   formatCreditOrderDateTime,
@@ -28,7 +28,6 @@ import {
   creditOrderLifecycleAction,
   setCreditOrderPurchaseOrderNumberAction,
 } from "../actions";
-import { CreditOrderCreatorName } from "../creator-name";
 import styles from "../credit-orders.module.css";
 
 export const metadata = { title: "Credit order" };
@@ -48,11 +47,11 @@ export default async function CreditOrderPage({
   const [{ number }, messages] = await Promise.all([params, searchParams]);
   const [data, canApprove, canEnterPo] = await Promise.all([
     getCreditOrder(token, number),
-    canUseCreditOrderScope(token, "APPROVAL"),
-    canUseCreditOrderScope(token, "PO"),
+    messages.from === "approvals" ? canUseCreditOrderScope(token, "APPROVAL") : Promise.resolve(false),
+    messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
   const order = data.css_credit_order;
-  const creatorLabels = getCreditOrderCreatorLabels(token, data, [order]);
+  const creatorLabel = creditOrderCreatorLabel(order, data.css_company_context);
   // URL error banners are historical responses, not authoritative order state.
   // A later queue conversion may have created a real sales order.
   const staleConversionError = isOutdatedCreditConversionError(
@@ -137,7 +136,7 @@ export default async function CreditOrderPage({
             </div>
             {item.detail ? <p>{item.detail}</p> : null}
             <small>{log.activity_type?.toLowerCase() === "submit" && log.actor_company_user_id === order.creator_company_user_id
-              ? <CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/> : creditOrderActorLabel(log.actor_company_user_id, currentUser)}</small>
+              ? creatorLabel : creditOrderActorLabel(log.actor_company_user_id, currentUser)}</small>
           </div>
         </article>;
       })}
@@ -255,7 +254,7 @@ export default async function CreditOrderPage({
       </div>
 
       <dl className={styles.summaryFacts}>
-        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Created by</dt><dd><CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></dd></div></div>
+        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Created by</dt><dd>{creatorLabel}</dd></div></div>
         <div><span className={styles.factIcon}><BadgeCheck size={17} aria-hidden="true"/></span><div><dt>Approvals</dt><dd>{order.approved_by.length}</dd></div></div>
         <div><span className={styles.factIcon}><CalendarClock size={17} aria-hidden="true"/></span><div><dt>Created</dt><dd>{formatCreditOrderDateTime(order.created_at)}</dd></div></div>
         <div><span className={styles.factIcon}><History size={17} aria-hidden="true"/></span><div><dt>Last updated</dt><dd>{formatCreditOrderDateTime(order.updated_at)}</dd></div></div>
