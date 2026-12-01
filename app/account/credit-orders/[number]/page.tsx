@@ -48,8 +48,8 @@ export default async function CreditOrderPage({
   const [{ number }, messages] = await Promise.all([params, searchParams]);
   const [data, canApprove, canEnterPo] = await Promise.all([
     getCreditOrder(token, number),
-    canUseCreditOrderScope(token, "APPROVAL"),
-    canUseCreditOrderScope(token, "PO"),
+    messages.from === "approvals" ? canUseCreditOrderScope(token, "APPROVAL") : Promise.resolve(false),
+    messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
   const order = data.css_credit_order;
   const creatorLabels = getCreditOrderCreatorLabels(token, data, [order]);
