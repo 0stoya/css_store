@@ -49,6 +49,19 @@ export function creditOrderActorLabel(actor: number | null, currentUser: number 
   return actor === currentUser ? "You" : "Another company user";
 }
 
+/** Use the name from the authorized order response, never a directory lookup. */
+export function creditOrderCreatorLabel(
+  order: { company_id: number; creator_company_user_id: number; creator_name?: string | null },
+  context: { selected_company_id: number | null; selected_company_user_id: number | null },
+) {
+  if (!context.selected_company_id || !context.selected_company_user_id ||
+      order.company_id !== context.selected_company_id ||
+      !Number.isSafeInteger(order.creator_company_user_id) || order.creator_company_user_id < 1) {
+    return "Name unavailable";
+  }
+  return order.creator_name?.trim() || creditOrderActorLabel(order.creator_company_user_id, context.selected_company_user_id);
+}
+
 type ActivityPresentation = {
   title: string;
   detail: string | null;
