@@ -85,12 +85,41 @@ test("a genuine session redirect or unexpected programming error is not swallowe
   await assert.rejects(api.getCreditOrderCreatorLabels("token", context, [order(1, 12)]), (error) => error === redirect);
 });
 
-test("queue cards and detail share the same read-only creator resolver; activity uses it for the matching submitter only", () => {
+test("both pages start exactly one lookup after authorized data, without awaiting it in the page", () => {
   const list = source("app/account/credit-orders/page.tsx");
   const detail = source("app/account/credit-orders/[number]/page.tsx");
-  assert.match(list, /getCreditOrderCreatorLabels\(token, data, result\.items\)/);
-  assert.match(list, /Created by \{creatorLabels\.get\(order\.credit_order_id\)/);
-  assert.match(detail, /getCreditOrderCreatorLabels\(token, data, \[order\]\)/);
-  assert.match(detail, /<dt>Created by<\/dt><dd>\{creatorLabel\}<\/dd>/);
+  assert.match(list, /const creatorLabels = getCreditOrderCreatorLabels\(token, data, result\.items\)/);
+  assert.match(detail, /const creatorLabels = getCreditOrderCreatorLabels\(token, data, \[order\]\)/);
+  assert.doesNotMatch(list + detail, /await getCreditOrderCreatorLabels/);
+  assert.equal((list.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
+  assert.equal((detail.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
+  assert.match(list, /Created by <CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
+  assert.match(detail, /<dt>Created by<\/dt><dd><CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
   assert.match(detail, /log\.activity_type\?\.toLowerCase\(\) === "submit" && log\.actor_company_user_id === order\.creator_company_user_id/);
+  assert.equal((detail.match(/<CreditOrderCreatorName labels=\{creatorLabels\}/g) || []).length, 2);
+});
+
+test("creator component exposes an immediate small fallback and resolves only the requested order from the shared promise", async () => {
+  const Suspense = Symbol("Suspense");
+  const jsx = (type, props) => ({ type, props });
+  const { CreditOrderCreatorName } = loadTypeScript(root, "app/account/credit-orders/creator-name.tsx", {
+    react: { Suspense },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+  });
+  let resolve;
+  const labels = new Promise((done) => { resolve = done; });
+  const first = CreditOrderCreatorName({ labels, orderId: 1 });
+  const second = CreditOrderCreatorName({ labels, orderId: 2 });
+  const missing = CreditOrderCreatorName({ labels, orderId: 3 });
+  assert.equal(first.type, Suspense);
+  assert.equal(first.props.fallback, "Loading name…");
+  assert.equal(first.props.children.props.labels, labels);
+  assert.equal(second.props.children.props.labels, labels);
+  const firstResult = first.props.children.type(first.props.children.props);
+  const secondResult = second.props.children.type(second.props.children.props);
+  const missingResult = missing.props.children.type(missing.props.children.props);
+  resolve(new Map([[1, "Jamie Jones"], [2, "Robin Brown"]]));
+  assert.deepEqual(await Promise.all([firstResult, secondResult, missingResult]), [
+    "Jamie Jones", "Robin Brown", "Name unavailable",
+  ]);
 });
