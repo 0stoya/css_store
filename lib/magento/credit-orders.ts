@@ -212,6 +212,17 @@ export function getCreditOrders(token: string, scope: CreditOrderScope, currentP
   );
 }
 
+/** Try the real queue read first. On authorization failure the caller must
+ * re-check the existing scope probes before deciding whether to fall back. */
+export async function getCreditOrdersIfAllowed(token: string, scope: CreditOrderScope, currentPage: number, pageSize = 10) {
+  try {
+    return await getCreditOrders(token, scope, currentPage, pageSize);
+  } catch (error) {
+    if (error instanceof MagentoGraphQLError && error.category === "graphql-authorization") return null;
+    throw error;
+  }
+}
+
 export function getCreditOrder(token: string, number: string) {
   return magentoGraphQL<CreditOrderDetailContext>(CREDIT_ORDER_DETAIL, { number }, token);
 }
