@@ -18,7 +18,8 @@ function cookieOptions() {
 
 export async function getCustomerToken() {
   if (await isDelegatedShoppingHost()) return getDelegatedToken();
-  return (await cookies()).get(COOKIE)?.value || null;
+  const token = (await cookies()).get(COOKIE)?.value || null;
+  return token?.startsWith("cssimp1_") ? null : token;
 }
 
 export async function requireCustomerToken() {
@@ -33,7 +34,7 @@ export async function isCustomerImpersonation() {
 }
 
 export async function setCustomerToken(token: string) {
-  if (await isDelegatedShoppingHost()) throw new Error("Ordinary customer sessions are unavailable on the delegated Store.");
+  if (await isDelegatedShoppingHost() || token.startsWith("cssimp1_")) throw new Error("Ordinary customer sessions cannot hold delegated credentials.");
   const store = await cookies();
   store.set(COOKIE, token, cookieOptions());
   store.set(IMPERSONATION_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
