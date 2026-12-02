@@ -54,7 +54,7 @@ export default async function CreditOrderPage({
   ]);
   const order = data.css_credit_order;
   const orderTotal = order.review?.totals
-    ? creditOrderReviewMoney(order.review.totals.grand_total, order.review.totals.currency_code)
+    ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
     : money(order.grand_total);
   const creatorLabels = getCreditOrderCreatorLabels(token, data, [order]);
   // URL error banners are historical responses, not authoritative order state.
