@@ -29,7 +29,7 @@ import {
   setCreditOrderPurchaseOrderNumberAction,
 } from "../actions";
 import { CreditOrderCreatorName } from "../creator-name";
-import { CreditOrderItems } from "../credit-order-items";
+import { CreditOrderItems, creditOrderReviewMoney } from "../credit-order-items";
 import styles from "../credit-orders.module.css";
 
 export const metadata = { title: "Credit order" };
@@ -53,6 +53,9 @@ export default async function CreditOrderPage({
     messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
   const order = data.css_credit_order;
+  const orderTotal = order.review?.totals
+    ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
+    : money(order.grand_total);
   const creatorLabels = getCreditOrderCreatorLabels(token, data, [order]);
   // URL error banners are historical responses, not authoritative order state.
   // A later queue conversion may have created a real sales order.
@@ -153,7 +156,7 @@ export default async function CreditOrderPage({
       </div>
     </header>
     {poClerkView ? <div className={styles.poTaskOrderContext}>
-      <div><span>Approved amount</span><strong>{money(order.grand_total)}</strong></div>
+      <div><span>Approved amount</span><strong>{orderTotal}</strong></div>
       <div><span>Credit order</span><strong>{order.number}</strong></div>
       <span className={styles.poApprovedLabel}><BadgeCheck size={15} aria-hidden="true"/> Purchase approved</span>
     </div> : null}
@@ -251,7 +254,7 @@ export default async function CreditOrderPage({
         </div>
         <div className={styles.summaryAmount}>
           <span>Order total</span>
-          <strong>{money(order.grand_total)}</strong>
+          <strong>{orderTotal}</strong>
         </div>
       </div>
 
@@ -278,7 +281,7 @@ export default async function CreditOrderPage({
       </div>
     </section>
 
-    <CreditOrderItems items={order.items}/>
+    <CreditOrderItems items={order.review?.items ?? order.items} review={order.review}/>
 
     {hasActions ? (poClerkView ? <div className={styles.poTaskLayout}>
       {actions}
