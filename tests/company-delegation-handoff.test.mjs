@@ -22,6 +22,7 @@ test("callback verifies state, company, original actor, target and expiry before
   assert.match(callback, /status.target_user_id !== expected.userId/);
   assert.match(callback, /status.company_id !== expected.companyId/);
   assert.match(callback, /status.expires_at !== exchange.expires_at/);
+  assert.match(callback, /status.browser_generation !== generation/);
   assert.ok(callback.indexOf("await getDelegationStatus") < callback.indexOf("await setDelegatedToken"));
   assert.match(callback, /try \{ await stopDelegation\(issued\); \}/);
 });
