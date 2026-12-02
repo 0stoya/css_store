@@ -116,7 +116,8 @@ test("PO clerk queue and precise capability are separate from purchasing approva
   assert.match(sidebar, /label="Awaiting PO numbers"/);
   assert.match(list, /\{ value: "PO", label: "Awaiting PO numbers" \}/);
   assert.match(list, /isPoQueue \? "Awaiting PO numbers"/);
-  assert.match(detail, /<span>Approved amount<\/span><strong>\{money\(order\.grand_total\)\}<\/strong>/);
+  assert.match(detail, /<span>Approved amount<\/span><strong>\{orderTotal\}<\/strong>/);
+  assert.match(detail, /const orderTotal = order\.review\?\.totals\s*\? creditOrderReviewMoney\(order\.grand_total, order\.review\.totals\.currency_code\)\s*: money\(order\.grand_total\)/);
   assert.match(actions, /current\.actions\.can_enter_po_number/);
   assert.doesNotMatch(actions.slice(actions.indexOf("export async function setCreditOrderPurchaseOrderNumberAction")), /current\.actions\.can_reject/);
 });
