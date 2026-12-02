@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { scopedPreferenceCookie } from "@/lib/delegation-session";
 
 const COOKIE = "css_store_employee_delivery_review";
 const MAX_AGE = 60 * 60 * 8;
@@ -17,15 +18,18 @@ function options() {
 // unless their currently-owned saved address is applied successfully.
 export async function markEmployeeDeliveryReviewPending(cartId: string) {
   if (!cartId) throw new Error("Missing Magento cart ID.");
-  (await cookies()).set(COOKIE, cartId, options());
+  const cookie = await scopedPreferenceCookie(COOKIE);
+  (await cookies()).set(cookie.name, cartId, { ...options(), path: cookie.path, maxAge: cookie.maxAge });
 }
 
 export async function isEmployeeDeliveryReviewPending(cartId: string) {
-  return Boolean(cartId) && (await cookies()).get(COOKIE)?.value === cartId;
+  const cookie = await scopedPreferenceCookie(COOKIE);
+  return Boolean(cartId) && (await cookies()).get(cookie.name)?.value === cartId;
 }
 
 export async function clearEmployeeDeliveryReview() {
-  (await cookies()).set(COOKIE, "", { ...options(), maxAge: 0 });
+  const cookie = await scopedPreferenceCookie(COOKIE);
+  (await cookies()).set(cookie.name, "", { ...options(), path: cookie.path, maxAge: 0 });
 }
 
 export async function assertEmployeeDeliveryReviewComplete(cartId: string) {
