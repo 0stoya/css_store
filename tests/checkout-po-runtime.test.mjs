@@ -57,7 +57,7 @@ async function simulate({
       unstable_rethrow: (error) => { if (error instanceof Navigation) throw error; },
     },
     "@/lib/magento/client": { MagentoGraphQLError },
-    "@/lib/session": { requireCustomerToken: async () => "test-customer-token" },
+    "@/lib/session": { requireCustomerToken: async () => "test-customer-token", getStoreRedirect: async (redirect) => redirect },
     "@/lib/employee-delivery-review": { assertEmployeeDeliveryReviewComplete: async () => {} },
     "@/lib/controlled-employee-delivery": { assertControlledCartReady: async () => ({ controlled: false }) },
     "@/lib/employee-catalogue": { assertEmployeeCatalogueCartReady: async () => {} },

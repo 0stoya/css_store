@@ -5,19 +5,19 @@ const source = path => readFileSync(new URL("../" + path, import.meta.url), "utf
 
 test("separate scoped HttpOnly cookie preserves ordinary customer and support sessions", () => {
   const lib = source("lib/delegation-session.ts");
-  assert.match(lib, /const PATH = "\/delegated"/);
+  assert.match(lib, /shopPrefix\(scope\), ttl/);
   assert.match(lib, /httpOnly: true/);
   assert.match(lib, /sameSite: "lax"/);
   assert.match(lib, /ttl > 900/);
-  assert.match(lib, /beginAppSwitch\(PATH\)/);
-  assert.match(lib, /consumeAppSwitchState\(state, PATH\)/);
-  for (const path of ["lib/delegation-session.ts", "app/delegated/start/route.ts", "app/delegated/callback/route.ts", "app/delegated/actions.ts"]) {
+  assert.match(lib, /beginAppSwitch\(path, namespace\(generation\)\)/);
+  assert.match(lib, /consumeAppSwitchState\(state, path, namespace\(generation\)\)/);
+  for (const path of ["lib/delegation-session.ts", "app/delegated/start/route.ts", "app/delegated/handoff/[generation]/callback/route.ts", "app/delegated/actions.ts"]) {
     assert.doesNotMatch(source(path), /clearCustomerToken|setCustomerToken|clearPunchOutBrowserToken|setCustomerImpersonation/);
   }
 });
 test("callback verifies state, company, original actor, target and expiry before installing the session", () => {
-  const callback = source("app/delegated/callback/route.ts");
-  assert.match(callback, /consumeDelegation\(request.nextUrl.searchParams.get\("state"\)\)/);
+  const callback = source("app/delegated/handoff/[generation]/callback/route.ts");
+  assert.match(callback, /consumeDelegation\(request.nextUrl.searchParams.get\("state"\), generation\)/);
   assert.match(callback, /status.actor_user_id !== expected.actorId/);
   assert.match(callback, /status.target_user_id !== expected.userId/);
   assert.match(callback, /status.company_id !== expected.companyId/);
@@ -37,7 +37,7 @@ test("qualification uses only the restricted GraphQL exchange/status/stop APIs",
 test("exit must be confirmed by Magento or disclosed as local-only", () => {
   const actions = source("app/delegated/actions.ts");
   assert.match(actions, /await stopDelegation\(token\)/);
-  assert.match(actions, /redirect\("\/delegated\?error=exit"\)/);
+  assert.match(actions, /redirect\(await getStorePath\("\/delegated\?error=exit"\)\)/);
   assert.match(actions, /export async function leaveLocalDelegation/);
   assert.match(actions, /server%20exit%20was%20not%20confirmed/);
   const page = source("app/delegated/page.tsx");

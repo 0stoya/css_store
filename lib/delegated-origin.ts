@@ -46,7 +46,13 @@ const SHOP_PATHS = new Set([
   "/api/navigation/categories",
 ]);
 export function allowedDelegatedPath(path: string): boolean {
-  return SHOP_PATHS.has(path) || /^\/(?:product|catalogue\/category)\/[^/]+$/.test(path);
+  if (SHOP_PATHS.has(path)) return true;
+  const match = /^\/(?:product|catalogue\/category)\/([^/]+)$/.exec(path);
+  if (!match) return false;
+  try {
+    const value = decodeURIComponent(match[1]);
+    return value !== "." && value !== ".." && !/[\u0000-\u001f\u007f\\]/.test(value);
+  } catch { return false; }
 }
 export function scopedStorePath(scope: string | null, href: string): string {
   if (!scope) return href;

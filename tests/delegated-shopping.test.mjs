@@ -8,8 +8,10 @@ import loadTypeScript from "./helpers/load-typescript.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const origin = loadTypeScript(root, "lib/delegated-origin.ts");
 const signing = loadTypeScript(root, "lib/magento/order-channel.ts", { "node:crypto": crypto });
-const launch = loadTypeScript(root, "lib/delegation-launch.ts", { "node:crypto": crypto, "@/lib/delegated-origin": origin });
 const source = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const generation = "s-1760000000-" + "a".repeat(32);
+const a = generation + "~" + "b".repeat(32);
+const b = generation + "~" + "c".repeat(32);
 
 function env(values, run) {
   const prior = Object.fromEntries(Object.keys(values).map(k => [k, process.env[k]]));
@@ -25,28 +27,36 @@ function env(values, run) {
   }
 }
 
-test("delegated origin must be distinct and HTTPS; ordinary host is never delegated", () => {
-  env({CSS_STORE_URL: "https://store.example.invalid", CSS_DELEGATED_STORE_URL: "https://delegate.example.invalid"}, () => {
-    assert.equal(origin.isDelegatedOriginHost("delegate.example.invalid"), true);
-    assert.equal(origin.isDelegatedOriginHost("store.example.invalid"), false);
-    assert.equal(origin.isDelegatedOriginHost("delegate.example.invalid.evil.invalid"), false);
-    const generation = "s-1760000000-" + "a".repeat(32);
-    assert.equal(origin.browserGenerationForHost(generation + ".delegate.example.invalid"), generation);
-    assert.equal(origin.browserGenerationOrigin(generation).hostname, generation + ".delegate.example.invalid");
-    assert.equal(origin.browserGenerationForHost("delegate.example.invalid"), null);
-    assert.equal(origin.browserGenerationForHost("invalid.delegate.example.invalid"), null);
-    assert.equal(origin.isDelegatedOriginHost("invalid.delegate.example.invalid"), true);
+test("same existing HTTPS Store origin, no wildcard host dependency", () => {
+  env({CSS_STORE_URL: "https://store.example.invalid", CSS_DELEGATED_STORE_URL: "https://obsolete.example.invalid"}, () => {
+    assert.equal(origin.storeOrigin().origin, "https://store.example.invalid");
+    assert.equal(origin.handoffPrefix(generation), "/delegated/handoff/" + generation);
     assert.equal(origin.freshBrowserGeneration(generation, 1760000121), false);
     assert.equal(origin.freshBrowserGeneration(generation, 1760000120), true);
   });
-  env({CSS_STORE_URL: "https://store.example.invalid", CSS_DELEGATED_STORE_URL: "https://store.example.invalid:444"}, () => assert.throws(() => origin.delegatedStoreOrigin()));
-  env({CSS_STORE_URL: "https://store.example.invalid", CSS_DELEGATED_STORE_URL: "http://delegate.example.invalid"}, () => assert.throws(() => origin.delegatedStoreOrigin()));
-  env({CSS_DELEGATED_STORE_URL: undefined}, () => assert.equal(origin.delegatedStoreOrigin(), null));
+  for (const raw of ["http://store.example.invalid","https://store.example.invalid/other","https://user@store.example.invalid"]) {
+    env({CSS_STORE_URL:raw}, () => assert.throws(() => origin.storeOrigin()));
+  }
 });
 
-test("delegated route boundary admits existing shopping only", () => {
-  for (const path of ["/", "/catalogue", "/catalogue/category/abc", "/product/sku", "/basket", "/checkout/employee", "/checkout/delivery", "/checkout/payment", "/checkout/confirmation", "/delegated", "/api/basket/summary"]) assert.equal(origin.allowedDelegatedPath(path), true, path);
-  for (const path of ["/login", "/account", "/account/credit-orders", "/reset-password", "/api/auth/sso/start", "/api/auth/impersonate/start", "/api/punchout/return", "/punchout/session/abc"]) assert.equal(origin.allowedDelegatedPath(path), false, path);
+test("exact shopping route retains scope across links, encoded product SKUs, query parameters and APIs", () => {
+  const prefix = origin.shopPrefix(a);
+  for (const path of ["/catalogue", "/catalogue/category/abc", "/product/C120%2FNV%2F3XL", "/basket", "/checkout/employee", "/checkout/delivery", "/checkout/payment", "/checkout/confirmation", "/api/basket/summary"]) {
+    assert.equal(origin.allowedDelegatedPath(path), true, path);
+    assert.equal(origin.scopedStorePath(a,path), prefix+path);
+    assert.equal(origin.parseShopPath(prefix+path).scope,a);
+  }
+  for (const path of ["/login", "/account", "/account/credit-orders", "/reset-password", "/api/auth/sso/start", "/api/auth/impersonate/start", "/api/punchout/return", "/punchout/session/abc","//evil.invalid","/product/..","/product/%2e%2e","/product/%5c"]) {
+    assert.equal(origin.allowedDelegatedPath(path), false, path);
+    assert.equal(origin.scopedStorePath(a,path), prefix);
+  }
+  assert.equal(origin.scopedStorePath(a,"/"),prefix+"/catalogue");
+  assert.equal(origin.scopedStorePath(a,"/delegated?error=expired"),prefix+"?error=expired");
+  assert.equal(origin.scopedStorePath(a,origin.shopPrefix(b)+"/basket"),prefix);
+  assert.equal(origin.scopedStorePath(null,"/basket"),"/basket");
+  assert.equal(origin.parseShopPath("/basket"),null);
+  assert.notEqual(origin.scopedCookieName(a),origin.scopedCookieName(b));
+  assert.equal(origin.parseShopScope(generation),null);
 });
 
 test("signed shopping binds exact request body, store, token and fresh nonce", () => {
@@ -72,44 +82,115 @@ test("signed shopping binds exact request body, store, token and fresh nonce", (
   env({CSS_STORE_ORDER_CHANNEL_ENABLED: "0", CSS_STORE_ORDER_CHANNEL_SIGNING_KEY: key}, () => assert.throws(() => signing.delegatedRequestHeaders("cssimp1_"+"a".repeat(43),"default","{}","s-1760000000-"+"a".repeat(32))));
 });
 
-test("ordinary cookie cannot be promoted to delegation and no ordinary fallback on isolated host", () => {
-  const session = source("lib/session.ts");
-  assert.match(session,/if \(await isDelegatedShoppingHost\(\)\) return getDelegatedToken\(\)/);
-  assert.match(session,/return token\?\.startsWith\("cssimp1_"\) \? null : token/);
-  const client = source("lib/magento/client.ts");
-  assert.match(client,/delegatedRequestHeaders\(token, storeCode, bodyText, generation\)/);
-  assert.match(client,/body: bodyText/);
-  const proxy = source("proxy.ts");
-  assert.match(proxy,/request.headers.get\("host"\)/);
-  assert.match(proxy,/request.headers.get\("origin"\) !== origin.origin/);
-  assert.match(proxy,/status: 403/);
+
+function custody() {
+  const jar = new Map();
+  let requestHeaders = new Headers();
+  const cookieApi = { get: name => jar.get(name), set: (name,value,options) => jar.set(name,{value,options}) };
+  const headersApi = { cookies: async () => cookieApi, headers: async () => requestHeaders };
+  const session = loadTypeScript(root,"lib/delegation-session.ts",{
+    "node:crypto":crypto,"next/headers":headersApi,"@/lib/delegated-origin":origin,
+    "@/lib/app-switch-session":{beginAppSwitch:async()=>({}),consumeAppSwitchState:async()=>null},
+  });
+  const auth = loadTypeScript(root,"lib/session.ts",{
+    "next/headers":headersApi,"next/navigation":{redirect:path=>{throw new Error("redirect:"+path)}},
+    "@/lib/delegation-session":session,"@/lib/delegated-origin":origin,
+  });
+  const scope = (value,post=false) => {
+    requestHeaders=new Headers();
+    if(value) requestHeaders.set(origin.SCOPE_HEADER,value);
+    if(post) requestHeaders.set(origin.ACTION_SCOPE_HEADER,"1");
+  };
+  return {jar,session,auth,scope};
+}
+
+test("each credential owns an exact cookie path, even if the generation is reused", async () => {
+  const {jar,session,auth,scope} = custody();
+  const tokenA = "cssimp1_"+"a".repeat(43), tokenB = "cssimp1_"+"b".repeat(43);
+  const gen = session.newBrowserGeneration();
+  const expiry = Math.floor(Date.now()/1000)+899;
+  const scopeA=await session.setDelegatedToken(tokenA,expiry,gen);
+  const scopeB=await session.setDelegatedToken(tokenB,expiry,gen);
+  assert.notEqual(scopeA,scopeB);
+  const cookieA=origin.scopedCookieName(scopeA), cookieB=origin.scopedCookieName(scopeB);
+  assert.equal(jar.get(cookieA).options.path,origin.shopPrefix(scopeA));
+  assert.equal(jar.get(cookieA).options.secure,true);
+  assert.equal(jar.get(cookieA).options.httpOnly,true);
+  assert.equal(Object.hasOwn(jar.get(cookieA).options,"domain"),false);
+  jar.set("css_store_customer",{value:"ordinary-token"});
+  scope(scopeA);
+  assert.equal(await auth.getCustomerToken(),tokenA);
+  scope(scopeB);
+  assert.equal(await auth.getCustomerToken(),tokenB);
+  await session.clearDelegatedToken();
+  assert.equal(await auth.getCustomerToken(),null);
+  scope(scopeA);
+  assert.equal(await auth.getCustomerToken(),tokenA);
+  jar.set(cookieA,{value:tokenB});
+  assert.equal(await auth.getCustomerToken(),null,"new token cannot take over an old path");
+  scope(null);
+  assert.equal(await auth.getCustomerToken(),"ordinary-token");
 });
 
-test("new launches are independently generated and signed for one buyer and actor", () => {
-  env({CSS_STORE_ORDER_CHANNEL_ENABLED: "1", CSS_STORE_ORDER_CHANNEL_SIGNING_KEY: "source-free-fixture-not-a-deployment-key"}, () => {
-    const a = launch.createDelegationLaunch(20,30,40);
-    const b = launch.createDelegationLaunch(20,30,41);
-    assert.notEqual(a.generation, b.generation);
-    assert.equal(launch.validDelegationLaunch(a.generation,20,30,40,a.seal), true);
-    assert.equal(launch.validDelegationLaunch(a.generation,20,30,41,a.seal), false);
-    assert.equal(launch.validDelegationLaunch(b.generation,20,30,40,a.seal), false);
-    assert.equal(launch.validDelegationLaunch("s-1000000000-"+"a".repeat(32),20,30,40,a.seal), false);
+test("old, missing and misplaced form markers fail before token selection", async () => {
+  const {session,auth,scope} = custody();
+  const expiry=Math.floor(Date.now()/1000)+899;
+  const scopeA=await session.setDelegatedToken("cssimp1_"+"a".repeat(43),expiry,session.newBrowserGeneration());
+  const scopeB=await session.setDelegatedToken("cssimp1_"+"b".repeat(43),expiry,session.newBrowserGeneration());
+  const oldForm=new FormData();oldForm.set(origin.FORM_SCOPE,scopeA);
+  scope(scopeB,true);
+  await assert.rejects(auth.requireCustomerToken(oldForm),/different or ended session/);
+  await assert.rejects(auth.requireCustomerToken(new FormData()),/different or ended session/);
+  await assert.rejects(auth.requireCustomerToken(),/different or ended session/);
+  const current=new FormData();current.set(origin.FORM_SCOPE,scopeB);
+  assert.equal(await auth.requireCustomerToken(current),"cssimp1_"+"b".repeat(43));
+  scope(null,true);
+  await assert.rejects(auth.requireCustomerToken(oldForm),/different or ended session/);
+});
+
+test("proxy strips forged scope headers and permits only the route's own credentials and Origin", () => {
+  const response = (status,headers) => ({status,headers:new Headers(headers)});
+  class MockResponse {
+    constructor(_body,options){return response(options.status);}
+    static next(options){return {...response(200),forwarded:options.request.headers};}
+    static redirect(url,status){return {...response(status),location:String(url)};}
+  }
+  const {proxy}=loadTypeScript(root,"proxy.ts",{"next/server":{NextResponse:MockResponse},"@/lib/delegated-origin":origin});
+  const run=(path,method="GET",cookie="",requestOrigin="https://store.example.invalid")=>{
+    const headers=new Headers({host:"store.example.invalid",origin:requestOrigin,[origin.SCOPE_HEADER]:b,[origin.ACTION_SCOPE_HEADER]:"1"});
+    return proxy({headers,nextUrl:{pathname:path},method,cookies:{get:()=>cookie?{value:cookie}:undefined}});
+  };
+  env({CSS_STORE_URL:"https://store.example.invalid"},()=>{
+    const normal=run("/basket");
+    assert.equal(normal.forwarded.get(origin.SCOPE_HEADER),null);
+    assert.equal(normal.forwarded.get(origin.ACTION_SCOPE_HEADER),null);
+    const token="cssimp1_"+"a".repeat(43);
+    const path=origin.shopPrefix(a)+"/basket";
+    assert.equal(run(path,"POST").status,403);
+    assert.equal(run(path,"POST",token,"https://evil.invalid").status,403);
+    assert.equal(run(origin.shopPrefix(a)+"/account","GET",token).status,404);
+    const valid=run(path,"POST",token);
+    assert.equal(valid.forwarded.get(origin.SCOPE_HEADER),a);
+    assert.equal(valid.forwarded.get(origin.ACTION_SCOPE_HEADER),"1");
   });
 });
 
-test("entry host cannot shop, generated hosts cannot launch replacements, cookie and callback require same generation", () => {
-  const proxy = source("proxy.ts");
-  const bootstrap = source("app/delegated/bootstrap/route.ts");
-  const start = source("app/delegated/start/route.ts");
-  const callback = source("app/delegated/callback/route.ts");
-  const session = source("lib/delegation-session.ts");
-  assert.match(proxy,/entryHost && path === "\/delegated\/start"/);
-  assert.match(proxy,/generation !== null\s*&& path !== "\/delegated\/start"/);
-  assert.match(proxy,/raw.startsWith\(prefix\)/);
-  assert.match(proxy,/__Host-css_delegation_shop/);
-  assert.match(start,/!isDelegationEntryHost\(request.headers.get\("host"\)\)/);
-  assert.match(bootstrap,/validDelegationLaunch\(generation, companyId, actorId, userId, params.get\("seal"\)\)/);
-  assert.match(callback,/status.browser_generation !== generation/);
-  assert.match(session,/generation \? cookie.generation \+ ":" \+ token : token/);
-  assert.match(session,/generation, secure: true/);
+test("existing pages and actions use scoped links, API calls and original form markers", () => {
+  for (const path of ["app/catalogue/page.tsx","app/basket/page.tsx","app/product/[sku]/page.tsx","app/checkout/delivery/page.tsx","app/checkout/payment/page.tsx","app/delegated/page.tsx"]) {
+    const page=source(path);
+    const forms=[...page.matchAll(/<form\s+action=\{[^\n]*?\}[^>\n]*>/g)];
+    assert.ok(forms.length,path);
+    for(const form of forms) assert.ok(page.slice(form.index+form[0].length).startsWith("<StoreActionScope scope={scope}/>"),path);
+  }
+  for (const path of ["app/basket/actions.ts","app/catalogue/actions.ts","app/product/[sku]/actions.ts","app/product/[sku]/grouped-actions.ts","app/checkout/employee/actions.ts","app/checkout/delivery/actions.ts","app/checkout/delivery/defaults.ts","app/checkout/payment/actions.ts"]) {
+    assert.doesNotMatch(source(path),/await requireCustomerToken\(\)/,path);
+    assert.match(source(path),/await requireCustomerToken\(formData\)/,path);
+    assert.match(source(path),/await getStoreRedirect\(redirect\)/,path);
+  }
+  for(const path of ["components/basket-images.tsx","components/basket-nav-link.tsx","components/catalogue-badges.tsx","components/catalogue-search.tsx"]){
+    assert.match(source(path),/fetch\(storePath\(/,path);
+  }
+  assert.match(source("lib/client/navigation-categories.ts"),/const key = `\$\{endpoint\}:\$\{scopeKey \|\| "customer"\}`/);
+  assert.match(source("lib/magento/client.ts"),/delegatedRequestHeaders\(token, storeCode, bodyText, generation\)/);
+  assert.match(source("lib/magento/client.ts"),/body: bodyText/);
 });
