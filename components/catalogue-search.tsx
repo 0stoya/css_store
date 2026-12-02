@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
-import Link from "next/link";
+import Link, { useStorePath } from "@/components/store-link";
 import { FormEvent, KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StoreProductSuggestion } from "@/lib/magento/catalogue";
@@ -23,6 +23,7 @@ export function CatalogueSearch({
   variant?: "default" | "header";
 }) {
   const router = useRouter();
+  const storePath = useStorePath();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const reactId = useId().replace(/:/g, "");
@@ -47,7 +48,7 @@ export function CatalogueSearch({
       try {
         const params = new URLSearchParams({ q: cleanValue });
         if (categoryUid) params.set("category", categoryUid);
-        const response = await fetch(`/api/catalogue/suggest?${params.toString()}`, {
+        const response = await fetch(storePath(`/api/catalogue/suggest?${params.toString()}`), {
           signal: controller.signal,
           headers: { Accept: "application/json" },
         });
@@ -72,7 +73,7 @@ export function CatalogueSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [categoryUid, cleanValue, hasSearchableValue]);
+  }, [categoryUid, cleanValue, hasSearchableValue, storePath]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,7 +94,7 @@ export function CatalogueSearch({
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setOpen(false);
-    router.push(searchHref(value));
+    router.push(storePath(searchHref(value)));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -121,7 +122,7 @@ export function CatalogueSearch({
       event.preventDefault();
       const suggestion = suggestions[activeIndex];
       setOpen(false);
-      router.push(`/product/${encodeURIComponent(suggestion.sku)}`);
+      router.push(storePath(`/product/${encodeURIComponent(suggestion.sku)}`));
     }
   }
 

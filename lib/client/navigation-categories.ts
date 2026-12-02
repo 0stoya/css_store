@@ -8,14 +8,14 @@ type CacheEntry = {
 const TTL_MS = 60_000;
 const categoryCache = new Map<string, CacheEntry>();
 
-export function loadNavigationCategories(scopeKey: string) {
-  const key = scopeKey || "customer";
+export function loadNavigationCategories(scopeKey: string, endpoint = "/api/navigation/categories") {
+  const key = `${endpoint}:${scopeKey || "customer"}`;
   const now = Date.now();
   const existing = categoryCache.get(key);
 
   if (existing && existing.expiresAt > now) return existing.promise;
 
-  const promise = fetch("/api/navigation/categories", {
+  const promise = fetch(endpoint, {
     credentials: "same-origin",
     cache: "no-store",
   }).then(async (response) => {

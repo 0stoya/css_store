@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { ProductBadges } from "@/components/product-badges";
+import { useStorePath } from "@/components/store-link";
 import { isProductBadgeEnabled, type ProductBadgeValues } from "@/lib/product-badges";
 
 type BadgeMap = Record<string, ProductBadgeValues>;
@@ -22,6 +23,7 @@ export function CatalogueBadgeProvider({
   skus: string[];
   children: ReactNode;
 }) {
+  const storePath = useStorePath();
   const uniqueSkus = useMemo(
     () => Array.from(new Set(skus.map((sku) => sku.trim()).filter(Boolean))),
     [skus],
@@ -35,7 +37,7 @@ export function CatalogueBadgeProvider({
 
     async function load() {
       try {
-        const response = await fetch("/api/catalogue/badges", {
+        const response = await fetch(storePath("/api/catalogue/badges"), {
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
@@ -65,7 +67,7 @@ export function CatalogueBadgeProvider({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [uniqueSkus]);
+  }, [uniqueSkus, storePath]);
 
   return <CatalogueBadgeContext.Provider value={badges}>
     {children}

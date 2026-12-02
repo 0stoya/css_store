@@ -2,7 +2,7 @@ import { Search, Settings, UserRound } from "lucide-react";
 import { Suspense } from "react";
 import { AccountActionAttention } from "@/components/account-action-attention";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { BasketNavLink } from "@/components/basket-nav-link";
 import { CatalogueSearch } from "@/components/catalogue-search";
 import { ProductMegaMenu } from "@/components/product-mega-menu";

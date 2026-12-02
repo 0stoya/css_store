@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight, X } from "lucide-react";
-import Link from "next/link";
+import Link, { useStorePath } from "@/components/store-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadNavigationCategories } from "@/lib/client/navigation-categories";
 import type { MenuCategory } from "@/lib/magento/menu-categories";
@@ -55,6 +55,7 @@ export function ProductMegaMenu({
   initialCategories?: MenuCategory[];
   scopeKey: string;
 }) {
+  const storePath = useStorePath();
   const [open, setOpen] = useState(false);
   const [fetchedCategories, setFetchedCategories] = useState<MenuCategory[]>([]);
   const [fetchedLoaded, setFetchedLoaded] = useState(false);
@@ -86,7 +87,7 @@ export function ProductMegaMenu({
     setLoadFailed(false);
 
     try {
-      const result = await loadNavigationCategories(scopeKey);
+      const result = await loadNavigationCategories(scopeKey, storePath("/api/navigation/categories"));
       setFetchedCategories(result);
       setFetchedLoaded(true);
     } catch {
@@ -94,7 +95,7 @@ export function ProductMegaMenu({
     } finally {
       setLoading(false);
     }
-  }, [loaded, loading, scopeKey]);
+  }, [loaded, loading, scopeKey, storePath]);
 
   function openMenu() {
     clearCloseTimer();
