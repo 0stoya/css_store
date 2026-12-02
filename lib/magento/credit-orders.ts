@@ -28,12 +28,24 @@ export type CreditOrderLog = {
   created_at: string | null;
 };
 
+export type CreditOrderItem = {
+  item_id: number;
+  sku: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  row_total: number;
+  currency_code: string | null;
+};
+
 export type CreditOrder = {
   credit_order_id: number;
   number: string;
   status: string;
   company_id: number;
   creator_company_user_id: number;
+  creator_name?: string | null;
+  items?: CreditOrderItem[] | null;
   grand_total: number;
   shipping_method: string | null;
   payment_method: string | null;
@@ -118,7 +130,7 @@ const CREDIT_ORDER_FIELDS = /* GraphQL */ `
   }
 `;
 
-const CREDIT_ORDER_LIST = /* GraphQL */ `
+const creditOrderListQuery = (withCreator: boolean) => /* GraphQL */ `
   query StoreCreditOrders($scope: CssCreditOrderScope!, $currentPage: Int!, $pageSize: Int!) {
     customer { firstname lastname }
     css_company_context {
@@ -129,7 +141,7 @@ const CREDIT_ORDER_LIST = /* GraphQL */ `
     css_credit_orders(scope: $scope, currentPage: $currentPage, pageSize: $pageSize) {
       total_count
       page_info { page_size current_page total_pages }
-      items { ${CREDIT_ORDER_FIELDS} }
+      items { ${CREDIT_ORDER_FIELDS} ${withCreator ? "creator_name" : ""} }
     }
   }
 `;
@@ -142,7 +154,7 @@ const CREDIT_ORDER_SCOPE_PROBE = /* GraphQL */ `
   }
 `;
 
-const CREDIT_ORDER_DETAIL = /* GraphQL */ `
+const creditOrderDetailQuery = (withSnapshot: boolean) => /* GraphQL */ `
   query StoreCreditOrderDetail($number: String!) {
     customer { firstname lastname }
     css_company_context {
@@ -152,6 +164,7 @@ const CREDIT_ORDER_DETAIL = /* GraphQL */ `
     }
     css_credit_order(number: $number) {
       ${CREDIT_ORDER_FIELDS}
+      ${withSnapshot ? "creator_name items { item_id sku name quantity unit_price row_total currency_code }" : ""}
       comments {
         comment_id
         creator_company_user_id
@@ -204,12 +217,22 @@ const SET_PURCHASE_ORDER_NUMBER = /* GraphQL */ `
   }
 `;
 
-export function getCreditOrders(token: string, scope: CreditOrderScope, currentPage: number, pageSize = 10) {
-  return magentoGraphQL<CreditOrderListContext>(
-    CREDIT_ORDER_LIST,
-    { scope, currentPage, pageSize },
-    token,
-  );
+/** Rollout compatibility: retry only an exact missing optional schema field.
+ * Never retry authentication, authorization, transport or resolver errors. */
+function missingCreditOrderDisplayField(error: unknown): boolean {
+  return error instanceof MagentoGraphQLError
+    && !["graphql-authorization", "graphql-authentication"].includes(error.category ?? "")
+    && /^Cannot query field ["'](?:creator_name|items)["'] on type ["']CssCreditOrder["'](?:\.|$)/.test(error.message);
+}
+
+export async function getCreditOrders(token: string, scope: CreditOrderScope, currentPage: number, pageSize = 10) {
+  const variables = { scope, currentPage, pageSize };
+  try {
+    return await magentoGraphQL<CreditOrderListContext>(creditOrderListQuery(true), variables, token);
+  } catch (error) {
+    if (!missingCreditOrderDisplayField(error)) throw error;
+    return magentoGraphQL<CreditOrderListContext>(creditOrderListQuery(false), variables, token);
+  }
 }
 
 /** Try the real queue read first. On authorization failure the caller must
@@ -224,7 +247,17 @@ export async function getCreditOrdersIfAllowed(token: string, scope: CreditOrder
 }
 
 export function getCreditOrder(token: string, number: string) {
-  return magentoGraphQL<CreditOrderDetailContext>(CREDIT_ORDER_DETAIL, { number }, token);
+  return magentoGraphQL<CreditOrderDetailContext>(creditOrderDetailQuery(false), { number }, token);
+}
+
+/** Display-only fields are never requested by mutation preflight/readback. */
+export async function getCreditOrderForDisplay(token: string, number: string) {
+  try {
+    return await magentoGraphQL<CreditOrderDetailContext>(creditOrderDetailQuery(true), { number }, token);
+  } catch (error) {
+    if (!missingCreditOrderDisplayField(error)) throw error;
+    return getCreditOrder(token, number);
+  }
 }
 
 /** Exact number of pending tasks, or null when the user has no scope ACL.
