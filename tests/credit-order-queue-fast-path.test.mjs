@@ -37,7 +37,8 @@ test("a successful empty approval queue is authoritative without separate probes
   assert.equal(calls[0].variables.scope, "APPROVAL");
   assert.equal(calls[0].variables.currentPage, 2);
   assert.equal(calls[0].variables.pageSize, 10);
-  assert.doesNotMatch(calls[0].query, /creator_name|css_company_admin/);
+  assert.match(calls[0].query, /creator_name/);
+  assert.doesNotMatch(calls[0].query, /css_company_admin|unit_price|row_total/);
 });
 
 test("only a GraphQL authorization failure requests the existing fallback checks", async () => {
