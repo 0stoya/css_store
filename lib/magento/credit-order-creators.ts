@@ -1,7 +1,7 @@
 import { MagentoGraphQLError, magentoGraphQL } from "@/lib/magento/client";
 import type { CreditOrder, CreditOrderListContext } from "@/lib/magento/credit-orders";
 
-type CreatorOrder = Pick<CreditOrder, "credit_order_id" | "company_id" | "creator_company_user_id">;
+type CreatorOrder = Pick<CreditOrder, "credit_order_id" | "company_id" | "creator_company_user_id" | "creator_name">;
 type CreatorContext = Pick<CreditOrderListContext, "customer" | "css_company_context">;
 type CompanyDirectory = {
   css_company_admin: {
@@ -33,11 +33,11 @@ function fullName(person: { firstname: string; lastname: string }) {
  * customer token and verified selected-company membership. One optional
  * directory read per page, never one request per order or an admin-token read.
  */
-export async function getCreditOrderCreatorLabels(
+export function getCreditOrderCreatorLabels(
   token: string,
   context: CreatorContext,
   orders: readonly CreatorOrder[],
-): Promise<Map<number, string>> {
+): Map<number, string> | Promise<Map<number, string>> {
   const labels = new Map<number, string>();
   const { selected_company_id: companyId, selected_company_user_id: currentUser } = context.css_company_context;
   const pending: CreatorOrder[] = [];
@@ -47,6 +47,13 @@ export async function getCreditOrderCreatorLabels(
       labels.set(order.credit_order_id, "Name unavailable");
       continue;
     }
+    // Native null is authoritative: do not query the entire company directory
+    // for a removed creator or unavailable optional name on the new schema.
+    if (order.creator_name !== undefined) {
+      labels.set(order.credit_order_id, order.creator_name?.trim()
+        || (order.creator_company_user_id === currentUser ? "You" : "Another company user"));
+      continue;
+    }
     if (order.creator_company_user_id === currentUser) {
       labels.set(order.credit_order_id, fullName(context.customer) || "You");
       continue;
@@ -54,8 +61,17 @@ export async function getCreditOrderCreatorLabels(
     labels.set(order.credit_order_id, "Another company user");
     pending.push(order);
   }
-  if (!pending.length) return labels;
+  if (!pending.length || !companyId || !currentUser) return labels;
+  return resolveLegacyNames(token, companyId, currentUser, pending, labels);
+}
 
+async function resolveLegacyNames(
+  token: string,
+  companyId: number,
+  currentUser: number,
+  pending: CreatorOrder[],
+  labels: Map<number, string>,
+): Promise<Map<number, string>> {
   try {
     const data = await magentoGraphQL<CompanyDirectory>(CREATOR_DIRECTORY, {}, token);
     const directory = data.css_company_admin;

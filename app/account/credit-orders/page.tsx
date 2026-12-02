@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowRight, CircleCheckBig, Clock3, FileText, UserRound, WalletCards } from "lucide-react";
 import { CataloguePagination } from "@/components/catalogue-pagination";
-import { getCustomerContext } from "@/lib/magento/context";
 import {
   canUseCreditOrderScope,
   getCreditOrders,
+  getCreditOrdersIfAllowed,
   type CreditOrder,
   type CreditOrderScope,
 } from "@/lib/magento/credit-orders";
@@ -58,24 +58,33 @@ export default async function CreditOrdersPage({
   const requested = requestedScope(params.scope);
   const page = positivePage(params.page);
 
-  const [ctx, myAllowed, companyAllowed, approvalAllowed, poAllowed] = await Promise.all([
-    getCustomerContext(token),
-    canUseCreditOrderScope(token, "MY"),
-    canUseCreditOrderScope(token, "COMPANY"),
-    canUseCreditOrderScope(token, "APPROVAL"),
-    canUseCreditOrderScope(token, "PO"),
-  ]);
-
+  // The approvals view has no scope tabs. A successful authorized queue
+  // read, including an empty queue, proves access without unrelated probes.
+  const approvalData = requested === "APPROVAL"
+    ? await getCreditOrdersIfAllowed(token, "APPROVAL", page, PAGE_SIZE)
+    : null;
   const allowedScopes = new Set<CreditOrderScope>();
-  if (myAllowed) allowedScopes.add("MY");
-  if (companyAllowed) allowedScopes.add("COMPANY");
-  if (approvalAllowed) allowedScopes.add("APPROVAL");
-  if (poAllowed) allowedScopes.add("PO");
+  if (approvalData) {
+    allowedScopes.add("APPROVAL");
+  } else {
+    // Preserve the original fallback checks. If a nested field caused an
+    // authorization error but the scope is allowed, the original full
+    // queue read below will surface the error instead of hiding it.
+    const [myAllowed, companyAllowed, approvalAllowed, poAllowed] = await Promise.all([
+      canUseCreditOrderScope(token, "MY"),
+      canUseCreditOrderScope(token, "COMPANY"),
+      canUseCreditOrderScope(token, "APPROVAL"),
+      canUseCreditOrderScope(token, "PO"),
+    ]);
+    if (myAllowed) allowedScopes.add("MY");
+    if (companyAllowed) allowedScopes.add("COMPANY");
+    if (approvalAllowed) allowedScopes.add("APPROVAL");
+    if (poAllowed) allowedScopes.add("PO");
+  }
 
   const activeScope = allowedScopes.has(requested)
     ? requested
     : SCOPES.find((scope) => allowedScopes.has(scope.value))?.value || null;
-  const selectedCompany = ctx.css_company_context.companies.find((company) => company.selected) || null;
 
   if (!activeScope) {
     return <section className="account-workspace-content stack">
@@ -89,7 +98,8 @@ export default async function CreditOrdersPage({
     </section>;
   }
 
-  const data = await getCreditOrders(token, activeScope, page, PAGE_SIZE);
+  const data = approvalData ?? await getCreditOrders(token, activeScope, page, PAGE_SIZE);
+  const selectedCompany = data.css_company_context.companies.find((company) => company.selected) || null;
   const result = data.css_credit_orders;
   const creatorLabels = getCreditOrderCreatorLabels(token, data, result.items);
   const currentPage = result.page_info.current_page || page;
