@@ -25,6 +25,7 @@ test("callback verifies state, company, original actor, target and expiry before
   assert.match(callback, /status.browser_generation !== generation/);
   assert.ok(callback.indexOf("await getDelegationStatus") < callback.indexOf("await setDelegatedToken"));
   assert.match(callback, /try \{ await stopDelegation\(issued\); \}/);
+  assert.match(callback, /shopPrefix\(scope\) \+ \(status.checkout_available === true \? "\/catalogue" : ""\)/);
 });
 test("qualification uses only the restricted GraphQL exchange/status/stop APIs", () => {
   const lib = source("lib/magento/delegation.ts");
@@ -41,6 +42,13 @@ test("exit must be confirmed by Magento or disclosed as local-only", () => {
   assert.match(actions, /export async function leaveLocalDelegation/);
   assert.match(actions, /server%20exit%20was%20not%20confirmed/);
   const page = source("app/delegated/page.tsx");
-  assert.match(page, /Shopping and checkout are not enabled/);
+  assert.match(page, /Shopping is not available for this session/);
+  assert.match(page, /if \(shopping && scope && !params.error\) redirect\(shopPrefix\(scope\) \+ "\/catalogue"\)/);
   assert.match(page, /form action=\{exitDelegation\}/);
+  assert.doesNotMatch(page, /Company impersonation check|Verified company session/);
+  const layout = source("app/delegated/shop/[scope]/layout.tsx");
+  assert.match(layout, /<form action=\{exitDelegation\}><StoreActionScope scope=\{scope\}\/>/);
+  assert.match(layout, />End session<\/button>/);
+  const header = source("components/site-header.tsx");
+  assert.doesNotMatch(header, /href="\/delegated"[^>]*>Session/);
 });

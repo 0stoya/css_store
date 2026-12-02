@@ -53,7 +53,7 @@ export async function SiteHeader({
           <Settings size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Manage</span>
         </a> : null}
-        {customerName && delegated ? <Link className="store-nav-link" href="/delegated" prefetch={false}>Session</Link> : customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
+        {delegated ? null : customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
           <UserRound size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Account</span>
           <Suspense fallback={null}>

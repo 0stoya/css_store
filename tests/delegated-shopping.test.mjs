@@ -176,7 +176,7 @@ test("proxy strips forged scope headers and permits only the route's own credent
 });
 
 test("existing pages and actions use scoped links, API calls and original form markers", () => {
-  for (const path of ["app/catalogue/page.tsx","app/basket/page.tsx","app/product/[sku]/page.tsx","app/checkout/delivery/page.tsx","app/checkout/payment/page.tsx","app/delegated/page.tsx"]) {
+  for (const path of ["app/catalogue/page.tsx","app/basket/page.tsx","app/product/[sku]/page.tsx","app/checkout/delivery/page.tsx","app/checkout/payment/page.tsx","app/delegated/page.tsx","app/delegated/shop/[scope]/layout.tsx"]) {
     const page=source(path);
     const forms=[...page.matchAll(/<form\s+action=\{[^\n]*?\}[^>\n]*>/g)];
     assert.ok(forms.length,path);

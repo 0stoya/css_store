@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
   for (const [key, value] of Object.entries({companyId, actorId, userId, state, challenge, generation})) {
     destination.searchParams.set(key, String(value));
   }
+  destination.hash = "portal-users";
   const response = NextResponse.redirect(destination, 303);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");

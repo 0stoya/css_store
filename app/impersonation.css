@@ -65,7 +65,6 @@
   margin: 2rem auto;
 }
 .delegation-pilot > .card { padding: 1.5rem; }
-.delegation-pilot dt { color: var(--muted); font-size: .8rem; }
-.delegation-pilot dd { margin: .25rem 0 0; font-weight: 700; }
+.delegation-pilot h1 { font-size: clamp(1.35rem, 3vw, 1.85rem); margin: 0; }
 
 .delegated-session-active .site-header { top: 42px; }
