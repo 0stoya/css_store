@@ -29,7 +29,7 @@ test("qualification uses only the restricted GraphQL exchange/status/stop APIs",
   const lib = source("lib/magento/delegation.ts");
   assert.match(lib, /cssExchangeCompanyImpersonation/);
   assert.match(lib, /css_company_impersonation_status/);
-  assert.match(lib, /checkout_available !== false/);
+  assert.match(lib, /typeof status.checkout_available !== "boolean"/);
   assert.match(lib, /cssStopCompanyImpersonation !== true/);
   assert.doesNotMatch(lib, /cssExchangeCustomerAppSwitch|generateCustomerTokenAsAdmin|revokeCustomerToken|customerCart|placeOrder/);
 });

@@ -276,7 +276,7 @@ export default async function ProductPage({
             {mode ? "Employee selected before browsing; the Employee's Purchase Controls are checked in the basket and checkout." : "Employee selection happens at the start of checkout."}
           </p> : null}
 
-          <section className="repeat-save-card starter-kit-repeat-card stack">
+          {!token.startsWith("cssimp1_") ? <section className="repeat-save-card starter-kit-repeat-card stack">
             <div className="pdp-repeat-heading">
               <Repeat2 size={19} aria-hidden="true"/>
               <div>
@@ -299,7 +299,7 @@ export default async function ProductPage({
                 disabled={!canAdd || !starterKitItems.length}
               >Save selection</button>
             </div> : <p className="muted small">No repeat lists yet. <Link href="/account/repeat-orders">Create one in your account</Link>.</p>}
-          </section>
+          </section> : null}
         </form>
       </section> : null}
 

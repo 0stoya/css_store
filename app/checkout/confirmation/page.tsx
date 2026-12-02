@@ -20,6 +20,7 @@ export default async function ConfirmationPage({
   }>;
 }) {
   const token = await requireCustomerToken();
+  const delegated = token.startsWith("cssimp1_");
   const [ctx, result] = await Promise.all([getCustomerContext(token), searchParams]);
   const selectedCompany = ctx.css_company_context.companies.find((company) => company.selected) || null;
   const customerName = `${ctx.customer.firstname} ${ctx.customer.lastname}`.trim();
@@ -70,16 +71,16 @@ export default async function ConfirmationPage({
         </dl> : null}
 
         <div className="checkout-confirmation-actions">
-          {isCredit && result.credit ? <Link className="button" href={`/account/credit-orders/${encodeURIComponent(result.credit)}`}>
+          {!delegated && isCredit && result.credit ? <Link className="button" href={`/account/credit-orders/${encodeURIComponent(result.credit)}`}>
             <span>View order status</span>
             <ArrowRight size={17} aria-hidden="true"/>
           </Link> : null}
-          {result.order ? <Link className="button" href="/account/orders">
+          {!delegated && result.order ? <Link className="button" href="/account/orders">
             <span>View order history</span>
             <ArrowRight size={17} aria-hidden="true"/>
           </Link> : null}
           <Link className="button secondary" href="/catalogue">Continue shopping</Link>
-          <Link className="button secondary" href="/account">Account</Link>
+          <Link className="button secondary" href={delegated ? "/delegated" : "/account"}>{delegated ? "End session" : "Account"}</Link>
         </div>
       </section>
     </main>

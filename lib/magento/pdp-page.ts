@@ -255,7 +255,7 @@ export async function getPdpPageContext(
           ordering: { usesEmployee: false, multiEmployeeBasket: false, employees: [] } as EmployeeOrdering,
           accessDenied: false,
         }),
-    product?.__typename === "CssGroupedConfigurableProduct"
+    product?.__typename === "CssGroupedConfigurableProduct" && !token.startsWith("cssimp1_")
       ? getRepeatOrderLists(token)
       : Promise.resolve({ css_repeat_order_lists: [] }),
   ]);

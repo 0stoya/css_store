@@ -61,7 +61,7 @@ export async function getDelegationStatus(token: string) {
   if (!status || !validId(status.actor_user_id) || !validId(status.target_user_id)
     || status.actor_user_id === status.target_user_id || !validId(status.company_id)
     || typeof status.actor_name !== "string" || typeof status.target_name !== "string"
-    || !validExpiry(status.expires_at) || status.checkout_available !== false) {
+    || !validExpiry(status.expires_at) || typeof status.checkout_available !== "boolean") {
     throw new Error("Invalid delegated session status.");
   }
   return status;

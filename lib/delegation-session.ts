@@ -1,9 +1,20 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isDelegatedOriginHost } from "@/lib/delegated-origin";
 import { beginAppSwitch, consumeAppSwitchState } from "@/lib/app-switch-session";
 
 const PATH = "/delegated";
 const TARGET = "css_delegation_target";
 const TOKEN = "css_delegation_session";
+const SHOP_TOKEN = "css_delegation_shop";
+
+export async function isDelegatedShoppingHost() {
+  return isDelegatedOriginHost((await headers()).get("host"));
+}
+
+async function tokenCookie() {
+  return await isDelegatedShoppingHost()
+    ? { name: SHOP_TOKEN, path: "/" } : { name: TOKEN, path: PATH };
+}
 
 function options(maxAge: number) {
   return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: PATH, maxAge };
@@ -38,7 +49,8 @@ export async function consumeDelegation(state: string | null) {
 }
 
 export async function getDelegatedToken() {
-  const token = (await cookies()).get(TOKEN)?.value;
+  const cookie = await tokenCookie();
+  const token = (await cookies()).get(cookie.name)?.value;
   return validDelegationToken(token) ? token : null;
 }
 
@@ -47,9 +59,11 @@ export async function setDelegatedToken(token: string, expiresAt: number) {
   if (!validDelegationToken(token) || !Number.isInteger(ttl) || ttl <= 0 || ttl > 900) {
     throw new Error("Invalid delegated session.");
   }
-  (await cookies()).set(TOKEN, token, options(ttl));
+  const cookie = await tokenCookie();
+  (await cookies()).set(cookie.name, token, { ...options(ttl), path: cookie.path });
 }
 
 export async function clearDelegatedToken() {
-  (await cookies()).set(TOKEN, "", options(0));
+  const cookie = await tokenCookie();
+  (await cookies()).set(cookie.name, "", { ...options(0), path: cookie.path });
 }

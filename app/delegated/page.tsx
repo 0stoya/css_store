@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getAdminPortalUrl } from "@/lib/config";
-import { getDelegatedToken } from "@/lib/delegation-session";
+import { getDelegatedToken, isDelegatedShoppingHost } from "@/lib/delegation-session";
 import { getDelegationStatus } from "@/lib/magento/delegation";
 import { exitDelegation, leaveLocalDelegation } from "./actions";
 
@@ -13,6 +13,7 @@ export default async function DelegationPage({ searchParams }: {
   const params = await searchParams;
   const token = await getDelegatedToken();
   const status = token ? await getDelegationStatus(token).catch(() => null) : null;
+  const shopping = await isDelegatedShoppingHost() && status?.checkout_available === true;
   const portal = new URL("/portal?view=users#portal-users", getAdminPortalUrl()).toString();
 
   return <main className="delegation-pilot">
@@ -28,7 +29,9 @@ export default async function DelegationPage({ searchParams }: {
           <div><dt>Company</dt><dd>#{status.company_id}</dd></div>
           <div><dt>Expires</dt><dd>{new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" }).format(new Date(status.expires_at * 1000))}</dd></div>
         </dl>
-        <p className="muted">Identity verification only. Shopping and checkout are not enabled for this session. Your ordinary Store and Portal logins have not been replaced.</p>
+        {shopping ? <><p className="muted">You will use the buyer's existing Magento basket, catalogue, prices and approval rules. Your ordinary Store and Portal logins have not been replaced.</p>
+          <a href="/catalogue" className="button">Shop as {status.target_name || "selected user"}</a></> :
+          <p className="muted">Shopping and checkout are not enabled on this session screen. Your ordinary Store and Portal logins have not been replaced.</p>}
       </> : <p role="status">No verified delegated session is available.</p>}
       {params.error === "exit" ? <p className="error" role="alert">Magento did not confirm session exit. Retry, or leave the local session without claiming server revocation.</p>
         : params.error ? <p className="error" role="alert">The delegated handoff could not be verified.</p> : null}

@@ -29,6 +29,8 @@ import "./impersonation.css";
 import { SiteFooter } from "@/components/site-footer";
 import { getStoreName } from "@/lib/config";
 import { isCustomerImpersonation } from "@/lib/session";
+import { getDelegatedToken, isDelegatedShoppingHost } from "@/lib/delegation-session";
+import { getDelegationStatus } from "@/lib/magento/delegation";
 
 export const metadata: Metadata = {
   title: { default: getStoreName(), template: `%s | ${getStoreName()}` },
@@ -36,9 +38,16 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const impersonating = await isCustomerImpersonation();
+  const delegatedHost = await isDelegatedShoppingHost();
+  const impersonating = !delegatedHost && await isCustomerImpersonation();
+  const token = delegatedHost ? await getDelegatedToken() : null;
+  const delegation = token ? await getDelegationStatus(token).catch(() => null) : null;
 
-  return <html lang="en"><body className={impersonating ? "support-session-active" : undefined}>
+  return <html lang="en"><body className={impersonating || delegation ? "support-session-active" : undefined}>
+    {delegation ? <aside className="impersonation-banner" role="status" aria-label="Company impersonation">
+      <span><strong>Acting as {delegation.target_name}</strong> · Original user: {delegation.actor_name}</span>
+      <a href="/delegated">End session</a>
+    </aside> : null}
     {impersonating ? (
       <aside className="impersonation-banner" role="status" aria-label="Admin support session">
         <span><strong>Admin support session</strong> · You are shopping as a customer.</span>
@@ -48,6 +57,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </aside>
     ) : null}
     {children}
-    <SiteFooter/>
+    {!delegatedHost ? <SiteFooter/> : null}
   </body></html>;
 }
