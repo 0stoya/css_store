@@ -904,3 +904,20 @@
   color: #647688;
   margin: .65rem 0 0;
 }
+
+
+/* Match the existing Order history detail surface and responsive row styling. */
+.reviewCard {
+  padding: 20px;
+  min-width: 0;
+}
+.reviewAddress {
+  display: grid;
+  gap: 3px;
+  font-style: normal;
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .reviewCard { padding: 15px; }
+}
