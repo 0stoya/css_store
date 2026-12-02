@@ -123,3 +123,24 @@ test("creator component exposes an immediate small fallback and resolves only th
     "Jamie Jones", "Robin Brown", "Name unavailable",
   ]);
 });
+
+test("native names, including missing names, render immediately without a directory read", () => {
+  const { api, calls } = fixture();
+  const labels = api.getCreditOrderCreatorLabels("token", context, [
+    { ...order(1, 12), creator_name: " Max Hedges " },
+    { ...order(2, 13), creator_name: null },
+    { ...order(3, 12, 26), creator_name: "Not visible" },
+    { ...order(4, 9), creator_name: "Alex Smith" },
+  ]);
+  assert.equal(typeof labels.then, "undefined");
+  assert.equal(labels.get(1), "Max Hedges");
+  assert.equal(labels.get(2), "Another company user");
+  assert.equal(labels.get(3), "Name unavailable");
+  assert.equal(labels.get(4), "Alex Smith");
+  assert.equal(calls.length, 0);
+  const { CreditOrderCreatorName } = loadTypeScript(root, "app/account/credit-orders/creator-name.tsx", {
+    react: { Suspense: Symbol("Suspense") },
+    "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) },
+  });
+  assert.equal(CreditOrderCreatorName({ labels, orderId: 1 }), "Max Hedges");
+});
