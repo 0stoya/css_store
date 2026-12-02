@@ -12,7 +12,7 @@ import {
   Truck,
   UserRound,
 } from "lucide-react";
-import { canUseCreditOrderScope, getCreditOrder } from "@/lib/magento/credit-orders";
+import { canUseCreditOrderScope, getCreditOrderForDisplay } from "@/lib/magento/credit-orders";
 import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
 import {
@@ -29,6 +29,7 @@ import {
   setCreditOrderPurchaseOrderNumberAction,
 } from "../actions";
 import { CreditOrderCreatorName } from "../creator-name";
+import { CreditOrderItems } from "../credit-order-items";
 import styles from "../credit-orders.module.css";
 
 export const metadata = { title: "Credit order" };
@@ -47,7 +48,7 @@ export default async function CreditOrderPage({
   const token = await requireCustomerToken();
   const [{ number }, messages] = await Promise.all([params, searchParams]);
   const [data, canApprove, canEnterPo] = await Promise.all([
-    getCreditOrder(token, number),
+    getCreditOrderForDisplay(token, number),
     messages.from === "approvals" ? canUseCreditOrderScope(token, "APPROVAL") : Promise.resolve(false),
     messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
@@ -276,6 +277,8 @@ export default async function CreditOrderPage({
         </Link> : null}
       </div>
     </section>
+
+    <CreditOrderItems items={order.items}/>
 
     {hasActions ? (poClerkView ? <div className={styles.poTaskLayout}>
       {actions}
