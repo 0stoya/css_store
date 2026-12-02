@@ -22,7 +22,7 @@ export default async function CategoryPage({
   searchParams: Promise<{ page?: string }>;
 }) {
   const token = await requireCustomerToken();
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const [{ key: rawKey }, { page: rawPage = "1" }] = await Promise.all([params, searchParams]);
   const key = decodeURIComponent(rawKey);
   const page = Math.max(1, Math.trunc(Number(rawPage) || 1));

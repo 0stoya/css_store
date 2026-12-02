@@ -82,7 +82,7 @@ function confirmationUrl(params: Record<string, string | number | boolean | null
 }
 
 export async function preparePaymentAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   try { await assertNormalCheckoutSession(); }
   catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
@@ -110,7 +110,7 @@ export async function preparePaymentAction(formData: FormData) {
 }
 
 export async function completeCheckoutAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   // Explicitly block both native orders and credit-order submissions while
   // testing address preselection against a live Magento test customer's cart.
   // The flag is not enabled in production.

@@ -102,7 +102,7 @@ function groupedConfigurableSelections(product: ProductConfiguration, formData: 
 }
 
 export async function addProductToCartAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   const sku = String(formData.get("product_sku") || "").trim();
   if (!sku) go("/catalogue");
@@ -224,7 +224,7 @@ export async function addProductToCartAction(formData: FormData) {
 }
 
 export async function saveProductToRepeatListAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   if (token.startsWith("cssimp1_")) throw new Error("Repeat lists are unavailable in delegated shopping.");
   const sku = String(formData.get("product_sku") || "").trim();

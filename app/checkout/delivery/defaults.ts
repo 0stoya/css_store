@@ -30,7 +30,7 @@ function sameAddress(saved: ReturnType<typeof defaultSavedAddress>, current: Del
 // A hydrated checkout form POSTs once, never a GET/prefetch/render mutation.
 // Form IDs are stale-page checks only. All choices come from current Magento data.
 export async function applyCheckoutDefaultsAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   let failure: string | null = null;
   try {
     await assertNormalCheckoutSession();

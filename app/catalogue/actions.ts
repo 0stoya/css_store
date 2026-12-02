@@ -8,7 +8,7 @@ import { getEmployeeCataloguePolicy } from "@/lib/employee-catalogue-native";
 import { getEmployeeCatalogueMode, setSelectedEmployee, clearSelectedEmployee } from "@/lib/employee-catalogue";
 
 export async function selectEmployeeCatalogueAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let error: string | null = null;
@@ -49,7 +49,7 @@ export async function selectEmployeeCatalogueAction(formData: FormData) {
 }
 
 export async function changeEmployeeCatalogueAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   await requireCustomerToken(formData);
   await clearSelectedEmployee();

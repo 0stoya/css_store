@@ -75,7 +75,7 @@ export default async function DeliveryPage({
 }) {
   const token = await requireCustomerToken();
   const scope = await getDelegationScope();
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   try { await assertNormalCheckoutSession(); }
   catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
   const [delivery, messages] = await Promise.all([

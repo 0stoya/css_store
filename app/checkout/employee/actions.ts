@@ -25,7 +25,7 @@ function errorMessage(error: unknown) {
 }
 
 export async function selectCheckoutEmployeeAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;

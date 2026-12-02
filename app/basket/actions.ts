@@ -34,7 +34,7 @@ function employeeId(formData: FormData) {
 }
 
 export async function updateBasketItemAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
@@ -54,7 +54,7 @@ export async function updateBasketItemAction(formData: FormData) {
 }
 
 export async function removeBasketItemAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
@@ -71,7 +71,7 @@ export async function removeBasketItemAction(formData: FormData) {
 }
 
 export async function assignBasketEmployeeAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
@@ -92,7 +92,7 @@ export async function assignBasketEmployeeAction(formData: FormData) {
 }
 
 export async function assignBasketItemEmployeeAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 

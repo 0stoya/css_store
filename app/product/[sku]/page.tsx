@@ -44,7 +44,7 @@ export default async function ProductPage({
 }) {
   const token = await requireCustomerToken();
   const scope = await getDelegationScope();
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const [{ sku: rawSku }, status] = await Promise.all([params, searchParams]);
   const sku = decodeURIComponent(rawSku);
   const mode = await getEmployeeCatalogueMode(token);

@@ -60,7 +60,7 @@ function assertGroupedChildAvailable(child: NonNullable<ProductConfiguration["it
 }
 
 export async function addGroupedChildToCartAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const token = await requireCustomerToken(formData);
   const parentSku = String(formData.get("product_sku") || "").trim();
   const childSku = String(formData.get("grouped_child_sku") || "").trim();

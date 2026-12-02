@@ -46,7 +46,7 @@ function assertCheckoutContext(context: Awaited<ReturnType<typeof getDeliveryCon
 }
 
 export async function selectSavedShippingAddressAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
@@ -75,7 +75,7 @@ export async function selectSavedShippingAddressAction(formData: FormData) {
 }
 
 export async function setNewShippingAddressAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
@@ -123,7 +123,7 @@ export async function setNewShippingAddressAction(formData: FormData) {
 // existing Magento address and a buyer-entered recipient. Browser inputs are
 // never trusted for the physical destination.
 export async function confirmControlledEmployeeDeliveryAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
@@ -171,7 +171,7 @@ export async function confirmControlledEmployeeDeliveryAction(formData: FormData
 }
 
 export async function selectShippingMethodAction(formData: FormData) {
-  const go = await getStoreRedirect(redirect);
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
