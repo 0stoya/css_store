@@ -59,3 +59,11 @@
     font-size: 0.74rem;
   }
 }
+
+.delegation-pilot {
+  width: min(680px, calc(100% - 32px));
+  margin: 2rem auto;
+}
+.delegation-pilot > .card { padding: 1.5rem; }
+.delegation-pilot dt { color: var(--muted); font-size: .8rem; }
+.delegation-pilot dd { margin: .25rem 0 0; font-weight: 700; }

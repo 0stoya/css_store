@@ -27,7 +27,8 @@ export async function SiteHeader({
   // The selected-company capability is checked on the server, not inferred
   // from a role label or who can shop. Portal actions enforce their own ACL.
   const token = customerName ? await getCustomerToken() : null;
-  const canManage = token ? await canManageSelectedCompany(token) : false;
+  const delegated = Boolean(token?.startsWith("cssimp1_"));
+  const canManage = token && !delegated ? await canManageSelectedCompany(token) : false;
 
   return <>
     <header className="site-header">
@@ -52,7 +53,7 @@ export async function SiteHeader({
           <Settings size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Manage</span>
         </a> : null}
-        {customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
+        {customerName && delegated ? <Link className="store-nav-link" href="/delegated" prefetch={false}>Session</Link> : customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
           <UserRound size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Account</span>
           <Suspense fallback={null}>

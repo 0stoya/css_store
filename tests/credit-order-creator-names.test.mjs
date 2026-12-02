@@ -94,7 +94,7 @@ test("both pages start exactly one lookup after authorized data, without awaitin
   assert.equal((list.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
   assert.equal((detail.match(/getCreditOrderCreatorLabels\(/g) || []).length, 1);
   assert.match(list, /Created by <CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
-  assert.match(detail, /<dt>Created by<\/dt><dd><CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
+  assert.match(detail, /<dt>\{delegatedSubmission \? "Buyer" : "Created by"\}<\/dt><dd><CreditOrderCreatorName labels=\{creatorLabels\} orderId=\{order\.credit_order_id\}/);
   assert.match(detail, /log\.activity_type\?\.toLowerCase\(\) === "submit" && log\.actor_company_user_id === order\.creator_company_user_id/);
   assert.equal((detail.match(/<CreditOrderCreatorName labels=\{creatorLabels\}/g) || []).length, 2);
 });

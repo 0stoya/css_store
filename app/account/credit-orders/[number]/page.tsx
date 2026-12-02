@@ -17,6 +17,7 @@ import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators
 import { requireCustomerToken } from "@/lib/session";
 import {
   creditOrderActivityPresentation,
+  creditOrderDelegatedSubmission,
   creditOrderActorLabel,
   creditOrderMethodLabel,
   isOutdatedCreditConversionError,
@@ -53,6 +54,7 @@ export default async function CreditOrderPage({
     messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
   const order = data.css_credit_order;
+  const delegatedSubmission = creditOrderDelegatedSubmission(order);
   const orderTotal = order.review?.totals
     ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
     : money(order.grand_total);
@@ -140,7 +142,9 @@ export default async function CreditOrderPage({
               <span>{formatCreditOrderDateTime(log.created_at)}</span>
             </div>
             {item.detail ? <p>{item.detail}</p> : null}
-            <small>{log.activity_type?.toLowerCase() === "submit" && log.actor_company_user_id === order.creator_company_user_id
+            <small>{delegatedSubmission?.logId === log.log_id
+              ? `Submitted by ${delegatedSubmission.actorName} on behalf of the buyer`
+              : log.activity_type?.toLowerCase() === "submit" && log.actor_company_user_id === order.creator_company_user_id
               ? <CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/> : creditOrderActorLabel(log.actor_company_user_id, currentUser)}</small>
           </div>
         </article>;
@@ -259,7 +263,8 @@ export default async function CreditOrderPage({
       </div>
 
       <dl className={styles.summaryFacts}>
-        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Created by</dt><dd><CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></dd></div></div>
+        <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>{delegatedSubmission ? "Buyer" : "Created by"}</dt><dd><CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></dd></div></div>
+        {delegatedSubmission ? <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Submitted by</dt><dd>{delegatedSubmission.actorName}</dd></div></div> : null}
         <div><span className={styles.factIcon}><BadgeCheck size={17} aria-hidden="true"/></span><div><dt>Approvals</dt><dd>{order.approved_by.length}</dd></div></div>
         <div><span className={styles.factIcon}><CalendarClock size={17} aria-hidden="true"/></span><div><dt>Created</dt><dd>{formatCreditOrderDateTime(order.created_at)}</dd></div></div>
         <div><span className={styles.factIcon}><History size={17} aria-hidden="true"/></span><div><dt>Last updated</dt><dd>{formatCreditOrderDateTime(order.updated_at)}</dd></div></div>

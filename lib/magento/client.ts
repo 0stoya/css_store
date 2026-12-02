@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getMagentoConfig } from "@/lib/config";
-import { orderChannelHeaders } from "@/lib/magento/order-channel";
+import { orderChannelHeaders, delegatedRequestHeaders } from "@/lib/magento/order-channel";
 
 type GraphQLErrorItem = { message?: string; extensions?: { category?: string } };
 type GraphQLBody<T> = { data?: T; errors?: GraphQLErrorItem[] };
@@ -74,9 +74,13 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
   const { graphqlUrl, storeCode } = getMagentoConfig();
   const operation = graphQLOperationName(query);
   const startedAt = Date.now();
+  const bodyText = JSON.stringify({ query, variables });
+  const delegated = Boolean(token?.startsWith("cssimp1_"));
   let response: Response;
 
   try {
+    // Lazy import avoids consulting request headers on ordinary customer traffic.
+    const generation = delegated ? await (await import("@/lib/delegation-session")).getBrowserGeneration() : null;
     response = await fetch(graphqlUrl, {
       method: "POST",
       headers: {
@@ -84,8 +88,9 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...orderChannelHeaders(operation, variables),
+        ...(delegated && token ? delegatedRequestHeaders(token, storeCode, bodyText, generation) : {}),
       },
-      body: JSON.stringify({ query, variables }),
+      body: bodyText,
       cache: "no-store",
       signal: AbortSignal.timeout(graphQLTimeoutMs()),
     });
@@ -99,7 +104,7 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
 
   if (token && isCustomerSessionFailure(response.status, firstError)) {
     logGraphQLTiming(operation, startedAt, "session-expired", response.status);
-    redirect("/api/auth/session-expired");
+    redirect(delegated ? "/delegated?error=expired" : "/api/auth/session-expired");
   }
 
   if (!response.ok) {
