@@ -26,13 +26,13 @@ export function isAppSwitchValue(value: string | null): value is string {
   return typeof value === "string" && VALUE_PATTERN.test(value);
 }
 
-export async function beginAppSwitch(cookiePath = DEFAULT_COOKIE_PATH) {
+export async function beginAppSwitch(cookiePath = DEFAULT_COOKIE_PATH, namespace = "") {
   const state = base64Url(randomBytes(32));
   const verifier = base64Url(randomBytes(32));
   const challenge = base64Url(createHash("sha256").update(verifier).digest());
   const store = await cookies();
-  store.set(STATE_COOKIE, state, transientCookieOptions(cookiePath));
-  store.set(VERIFIER_COOKIE, verifier, transientCookieOptions(cookiePath));
+  store.set(STATE_COOKIE + namespace, state, transientCookieOptions(cookiePath));
+  store.set(VERIFIER_COOKIE + namespace, verifier, transientCookieOptions(cookiePath));
   return { state, challenge };
 }
 
@@ -80,13 +80,14 @@ export async function consumeAppSwitchTarget(cookiePath = DEFAULT_COOKIE_PATH) {
 export async function consumeAppSwitchState(
   receivedState: string | null,
   cookiePath = DEFAULT_COOKIE_PATH,
+  namespace = "",
 ) {
   const store = await cookies();
-  const expectedState = store.get(STATE_COOKIE)?.value ?? null;
-  const verifier = store.get(VERIFIER_COOKIE)?.value ?? null;
+  const expectedState = store.get(STATE_COOKIE + namespace)?.value ?? null;
+  const verifier = store.get(VERIFIER_COOKIE + namespace)?.value ?? null;
   const expired = { ...transientCookieOptions(cookiePath), maxAge: 0 };
-  store.set(STATE_COOKIE, "", expired);
-  store.set(VERIFIER_COOKIE, "", expired);
+  store.set(STATE_COOKIE + namespace, "", expired);
+  store.set(VERIFIER_COOKIE + namespace, "", expired);
 
   if (
     !isAppSwitchValue(receivedState)

@@ -104,7 +104,12 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
 
   if (token && isCustomerSessionFailure(response.status, firstError)) {
     logGraphQLTiming(operation, startedAt, "session-expired", response.status);
-    redirect(delegated ? "/delegated?error=expired" : "/api/auth/session-expired");
+    if (delegated) {
+      const { getDelegationScope } = await import("@/lib/delegation-session");
+      const { scopedStorePath } = await import("@/lib/delegated-origin");
+      redirect(scopedStorePath(await getDelegationScope(), "/delegated?error=expired"));
+    }
+    redirect("/api/auth/session-expired");
   }
 
   if (!response.ok) {
