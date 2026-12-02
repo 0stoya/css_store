@@ -11,6 +11,6 @@ async function ResolvedCreatorName({ labels, orderId }: CreatorNameProps) {
 
 /** The page owns the single authorized lookup promise; only the name waits. */
 export function CreditOrderCreatorName(props: CreatorNameProps) {
-  if (!(props.labels instanceof Promise)) return props.labels.get(props.orderId) ?? "Name unavailable";
+  if ("get" in props.labels) return props.labels.get(props.orderId) ?? "Name unavailable";
   return <Suspense fallback="Loading name…"><ResolvedCreatorName {...props}/></Suspense>;
 }
