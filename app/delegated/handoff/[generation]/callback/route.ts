@@ -29,7 +29,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new Error("Delegated identity mismatch.");
     }
     const scope = await setDelegatedToken(issued, exchange.expires_at, generation);
-    return local(shopPrefix(scope));
+    // Successful shopping sessions need no second confirmation. A status-only
+    // credential still lands on the scoped recovery screen, not the catalogue.
+    return local(shopPrefix(scope) + (status.checkout_available === true ? "/catalogue" : ""));
   } catch {
     if (issued) {
       try { await stopDelegation(issued); } catch { /* No local credential installed; server expiry remains bounded. */ }
