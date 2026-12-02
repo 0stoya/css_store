@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, MapPin, Phone, Plus, Truck } from "lucide-react";
 import { CheckoutSteps } from "@/components/checkout-steps";
 import { CheckoutDeliveryDefaults } from "@/components/checkout-delivery-defaults";
@@ -14,7 +14,9 @@ import {
   type CustomerShippingAddress,
   type ShippingCartAddress,
 } from "@/lib/magento/shipping";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
+import { getDelegationScope } from "@/lib/delegation-session";
+import { StoreActionScope } from "@/components/store-action-scope";
 import { redirect } from "next/navigation";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { isEmployeeDeliveryReviewPending } from "@/lib/employee-delivery-review";
@@ -72,8 +74,10 @@ export default async function DeliveryPage({
   searchParams: Promise<{ error?: string; notice?: string; defaults?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const scope = await getDelegationScope();
+  const go = await getStoreRedirect(redirect);
   try { await assertNormalCheckoutSession(); }
-  catch { redirect("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
+  catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
   const [delivery, messages] = await Promise.all([
     getDeliveryContext(token),
     searchParams,
@@ -114,7 +118,7 @@ export default async function DeliveryPage({
     : null;
   const catalogueMode = await getEmployeeCatalogueMode(token);
   const selectedCatalogueEmployee = catalogueMode ? await getSelectedEmployee(catalogueMode) : null;
-  if (catalogueMode && !selectedCatalogueEmployee) redirect("/catalogue?choose=1");
+  if (catalogueMode && !selectedCatalogueEmployee) go("/catalogue?choose=1");
   const employeeReady = (!singleEmployeeCheckout || currentEmployeeId !== null)
     && (!catalogueMode || !singleEmployeeCheckout
       || currentEmployeeId === selectedCatalogueEmployee?.employeeId);
@@ -151,7 +155,7 @@ export default async function DeliveryPage({
       <SiteHeader customerName={customerName} companyName={selectedCompany?.name} basketQuantity={cart.total_quantity}/>
       <main className="shell stack delivery-page">
         <CheckoutSteps current="delivery"/>
-        <CheckoutDeliveryDefaults cartId={cart.id} companyId={companyId} customerId={customerId}/>
+        <CheckoutDeliveryDefaults cartId={cart.id} companyId={companyId} customerId={customerId} scope={scope}/>
       </main>
     </>;
   }
@@ -192,7 +196,7 @@ export default async function DeliveryPage({
                 </p> : null}
                 <Link href="/catalogue?choose=1" className="button secondary">Change Employee</Link>
               </div>
-            ) : employees.length ? <form action={selectCheckoutEmployeeAction} className="checkout-employee-form">
+            ) : employees.length ? <form action={selectCheckoutEmployeeAction} className="checkout-employee-form"><StoreActionScope scope={scope}/>
               <EmployeePicker
                 employees={employees}
                 name="employee_id"
@@ -231,7 +235,7 @@ export default async function DeliveryPage({
                       </div>
                       {controlledReady ? <span className="badge">Confirmed</span> : null}
                     </div>
-                    <form action={confirmControlledEmployeeDeliveryAction} className="delivery-controlled-recipient">
+                    <form action={confirmControlledEmployeeDeliveryAction} className="delivery-controlled-recipient"><StoreActionScope scope={scope}/>
                       <label htmlFor="controlled-delivery-recipient">Name of person receiving delivery</label>
                       <input
                         id="controlled-delivery-recipient"
@@ -302,7 +306,7 @@ export default async function DeliveryPage({
                     <span>{address.telephone}</span>
                   </a> : null}
 
-                  <form action={selectSavedShippingAddressAction}>
+                  <form action={selectSavedShippingAddressAction}><StoreActionScope scope={scope}/>
                     <input type="hidden" name="customer_address_id" value={address.id}/>
                     <button className={`button ${selectedAddress ? "delivery-address-selected-button" : "secondary"}`} type="submit" disabled={(selectedAddress && !deliveryReviewPending) || !canCheckout}>
                       {selectedAddress && !deliveryReviewPending ? <><Check size={16} aria-hidden="true"/><span>Selected</span></> : selectedAddress ? "Confirm this address" : "Deliver here"}
@@ -319,7 +323,7 @@ export default async function DeliveryPage({
               </summary>
               <div className="delivery-alt-address-body">
                 <p className="muted small">{companyPolicy.addressBookLocked ? "Use this address for the current order only." : "Use this address for the current order, with the option to save it for future orders."}</p>
-                <form action={setNewShippingAddressAction} className="delivery-form">
+                <form action={setNewShippingAddressAction} className="delivery-form"><StoreActionScope scope={scope}/>
                   <label className="field"><span>First name</span><input name="firstname" autoComplete="given-name" defaultValue={delivery.customer.firstname} required/></label>
                   <label className="field"><span>Last name</span><input name="lastname" autoComplete="family-name" defaultValue={delivery.customer.lastname} required/></label>
                   <label className="field delivery-span-2"><span>Company</span><input name="company" autoComplete="organization" defaultValue={selectedCompany?.name || ""}/></label>
@@ -332,7 +336,7 @@ export default async function DeliveryPage({
                     {delivery.countries.map((country) => <option value={country.id} key={country.id}>{country.full_name_locale || country.id}</option>)}
                   </select></label>
                   <label className="field delivery-span-2"><span>Telephone</span><input name="telephone" type="tel" autoComplete="tel" required/></label>
-                  {!companyPolicy.addressBookLocked ? <label className="delivery-save-address delivery-span-2">
+                  {!scope && !companyPolicy.addressBookLocked ? <label className="delivery-save-address delivery-span-2">
                     <input name="save_in_address_book" type="checkbox" value="1"/>
                     <span>
                       <strong>Save this address for next time</strong>
@@ -355,7 +359,7 @@ export default async function DeliveryPage({
             <div className="shipping-method-list delivery-method-list">
               {methods.map((method) => {
                 const active = selectedMethod?.carrier_code === method.carrier_code && selectedMethod.method_code === method.method_code;
-                return <form action={selectShippingMethodAction} className={`shipping-method delivery-method-option ${active ? "selected" : ""}`} key={`${method.carrier_code}:${method.method_code}`}>
+                return <form action={selectShippingMethodAction} className={`shipping-method delivery-method-option ${active ? "selected" : ""}`} key={`${method.carrier_code}:${method.method_code}`}><StoreActionScope scope={scope}/>
                   <input type="hidden" name="carrier_code" value={method.carrier_code}/>
                   <input type="hidden" name="method_code" value={method.method_code}/>
                   <span className="delivery-method-icon"><Truck size={18} aria-hidden="true"/></span>
@@ -390,7 +394,7 @@ export default async function DeliveryPage({
               <span>{selectedMethod.carrier_title || selectedMethod.carrier_code} · {selectedMethod.method_title || selectedMethod.method_code}</span>
             </div> : <p className="muted small delivery-summary-hint">Choose a delivery address and method to continue.</p>}
 
-            {selectedMethodOption && canCheckout && employeeReady && companyReady && controlledReady && !deliveryReviewPending ? <form action={preparePaymentAction} className="delivery-summary-action">
+            {selectedMethodOption && canCheckout && employeeReady && companyReady && controlledReady && !deliveryReviewPending ? <form action={preparePaymentAction} className="delivery-summary-action"><StoreActionScope scope={scope}/>
               <button className="button checkout-forward" type="submit">
                 <span>Review order</span>
                 <ArrowRight size={17} aria-hidden="true"/>

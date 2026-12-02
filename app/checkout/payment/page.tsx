@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +17,9 @@ import { CheckoutSteps } from "@/components/checkout-steps";
 import { SiteHeader } from "@/components/site-header";
 import type { CartMoney } from "@/lib/magento/cart";
 import { getCheckoutContext } from "@/lib/magento/checkout";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
+import { getDelegationScope } from "@/lib/delegation-session";
+import { StoreActionScope } from "@/components/store-action-scope";
 import { redirect } from "next/navigation";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { completeCheckoutAction } from "./actions";
@@ -50,8 +52,10 @@ export default async function PaymentPage({
   searchParams: Promise<{ error?: string; notice?: string; po?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const scope = await getDelegationScope();
+  const go = await getStoreRedirect(redirect);
   try { await assertNormalCheckoutSession(); }
-  catch { redirect("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
+  catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
   const [checkout, messages] = await Promise.all([
     getCheckoutContext(token),
     searchParams,
@@ -116,7 +120,7 @@ export default async function PaymentPage({
       {cart.total_quantity > 0 && (!shippingAddress || !shippingMethod) ? <section className="notice"><strong>Delivery is not complete.</strong><p className="muted small">Choose a delivery address and method before continuing.</p><p><Link className="button secondary" href="/checkout/delivery">Complete delivery</Link></p></section> : null}
       {cart.total_quantity > 0 && singleEmployeeCheckout && !employeeReady ? <section className="notice"><strong>Employee selection is not complete.</strong><p className="muted small">Choose the Employee for this order before submission.</p><p><Link className="button secondary" href="/checkout/delivery">Complete order details</Link></p></section> : null}
 
-      {cart.total_quantity > 0 ? <form action={completeCheckoutAction} className="payment-layout">
+      {cart.total_quantity > 0 ? <form action={completeCheckoutAction} className="payment-layout"><StoreActionScope scope={scope}/>
         <div className="payment-main-column stack">
           <section className="card payment-card">
             <div className="checkout-card-intro">

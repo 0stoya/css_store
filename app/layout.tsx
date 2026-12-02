@@ -29,8 +29,7 @@ import "./impersonation.css";
 import { SiteFooter } from "@/components/site-footer";
 import { getStoreName } from "@/lib/config";
 import { isCustomerImpersonation } from "@/lib/session";
-import { getDelegatedToken, isDelegatedShoppingHost } from "@/lib/delegation-session";
-import { getDelegationStatus } from "@/lib/magento/delegation";
+import { OrdinaryStoreChrome } from "@/components/ordinary-store-chrome";
 
 export const metadata: Metadata = {
   title: { default: getStoreName(), template: `%s | ${getStoreName()}` },
@@ -38,25 +37,18 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const delegatedHost = await isDelegatedShoppingHost();
-  const impersonating = !delegatedHost && await isCustomerImpersonation();
-  const token = delegatedHost ? await getDelegatedToken() : null;
-  const delegation = token ? await getDelegationStatus(token).catch(() => null) : null;
+  const impersonating = await isCustomerImpersonation();
 
-  return <html lang="en"><body className={impersonating || delegation ? "support-session-active" : undefined}>
-    {delegation ? <aside className="impersonation-banner" role="status" aria-label="Company impersonation">
-      <span><strong>Acting as {delegation.target_name}</strong> · Original user: {delegation.actor_name}</span>
-      <a href="/delegated">End session</a>
-    </aside> : null}
-    {impersonating ? (
+  return <html lang="en"><body className={impersonating ? "support-session-active" : undefined}>
+    <OrdinaryStoreChrome>{impersonating ? (
       <aside className="impersonation-banner" role="status" aria-label="Admin support session">
         <span><strong>Admin support session</strong> · You are shopping as a customer.</span>
         <form action="/api/auth/impersonate/exit" method="post">
           <button type="submit">Exit support session</button>
         </form>
       </aside>
-    ) : null}
+    ) : null}</OrdinaryStoreChrome>
     {children}
-    {!delegatedHost ? <SiteFooter/> : null}
+    <OrdinaryStoreChrome><SiteFooter/></OrdinaryStoreChrome>
   </body></html>;
 }

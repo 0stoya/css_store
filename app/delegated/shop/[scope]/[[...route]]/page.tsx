@@ -19,7 +19,7 @@ export default async function DelegatedShopPage({ params, searchParams }: {
 }) {
   const { scope, route = [] } = await params;
   if (!parseShopScope(scope) || scope !== await getDelegationScope()) notFound();
-  const path = "/" + route.join("/");
+  const path = "/" + route.map(encodeURIComponent).join("/");
   if (!allowedDelegatedPath(path) || path.startsWith("/api/")) notFound();
   const values = await searchParams;
   const search = Promise.resolve(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === "string" ? v : undefined])));

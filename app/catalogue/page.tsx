@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { unstable_rethrow } from "next/navigation";
 import { CatalogueBadgeProvider } from "@/components/catalogue-badges";
 import { CataloguePagination } from "@/components/catalogue-pagination";
@@ -12,6 +12,8 @@ import { getEmployeeCataloguePolicy } from "@/lib/employee-catalogue-native";
 import { selectEmployeeCatalogueAction, changeEmployeeCatalogueAction } from "./actions";
 import { getCataloguePageContext } from "@/lib/magento/catalogue-page";
 import { requireCustomerToken } from "@/lib/session";
+import { getDelegationScope } from "@/lib/delegation-session";
+import { StoreActionScope } from "@/components/store-action-scope";
 
 export const metadata = { title: "Products" };
 
@@ -29,6 +31,7 @@ export default async function CataloguePage({
   searchParams: Promise<{ q?: string; page?: string; choose?: string; error?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const scope = await getDelegationScope();
   const { q = "", page: rawPage = "1", choose, error } = await searchParams;
   const page = Math.max(1, Math.trunc(Number(rawPage) || 1));
   const searchTerm = q.trim();
@@ -67,7 +70,7 @@ export default async function CataloguePage({
           <h1>Who are you shopping for?</h1>
           <p className="muted employee-catalogue-entry-description">Select an active Employee before browsing their permitted catalogue. Your own checkout and approval permissions still apply.</p>
           {roleError || error ? <p className="error" role="alert">{roleError || error}</p> : null}
-          {employees.length ? <form action={selectEmployeeCatalogueAction} className="stack employee-catalogue-entry-form">
+          {employees.length ? <form action={selectEmployeeCatalogueAction} className="stack employee-catalogue-entry-form"><StoreActionScope scope={scope}/>
             <EmployeePicker employees={employees} defaultSelectedId={selectedEmployee?.employeeId ?? null}/>
             <div><button className="button" type="submit">Shop for this Employee</button></div>
           </form> : <p className="error">No active Employees are available for purchasing.</p>}
@@ -94,7 +97,7 @@ export default async function CataloguePage({
           <span className="employee-shopping-strip-label">
             Shopping for <strong>{selectedEmployee.name}</strong>
           </span>
-          <form action={changeEmployeeCatalogueAction}>
+          <form action={changeEmployeeCatalogueAction}><StoreActionScope scope={scope}/>
             <button type="submit" className="button secondary">Change employee</button>
           </form>
         </section>
