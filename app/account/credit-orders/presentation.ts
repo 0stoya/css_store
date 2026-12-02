@@ -117,3 +117,33 @@ export function isOutdatedCreditConversionError(
   return /^Approved quote #\d+ (?:contains an item Magento cannot safely reload|does not match its persisted Magento line items)/i.test(message.trim())
     || /^Credit-order quote #\d+ has no saved Magento line items/i.test(message.trim());
 }
+
+/** Only the exact native submit activity can identify a delegated submitter.
+ * This is historical display information, never a new permission source.
+ */
+export function creditOrderDelegatedSubmission(order: {
+  credit_order_id: number;
+  company_id: number;
+  creator_company_user_id: number;
+  logs: Array<{ log_id: number; activity_type: string | null; actor_company_user_id: number | null; message: string | null }>;
+}): { logId: number; actorName: string } | null {
+  const submissions = order.logs.filter(log => log.activity_type?.toLowerCase() === "submit");
+  if (submissions.length !== 1) return null;
+  const log = submissions[0];
+  const payload = parseActivityPayload(log.message);
+  const params = payload?.params;
+  if (payload?.action !== "submit" || !params || typeof params !== "object" || Array.isArray(params)) return null;
+  const candidate = (params as Record<string, unknown>).css_delegated_submission;
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
+  const saved = candidate as Record<string, unknown>;
+  const id = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+  if (saved.version !== 1 || !id(log.log_id)
+    || saved.credit_order_id !== order.credit_order_id || saved.company_id !== order.company_id
+    || saved.buyer_user_id !== order.creator_company_user_id || log.actor_company_user_id !== order.creator_company_user_id
+    || !id(saved.quote_id) || !id(saved.store_id)
+    || !id(saved.actor_user_id) || !id(saved.actor_customer_id) || !id(saved.buyer_customer_id)
+    || saved.actor_user_id === saved.buyer_user_id || saved.actor_customer_id === saved.buyer_customer_id
+    || typeof saved.actor_name !== "string" || !saved.actor_name.trim() || saved.actor_name.length > 512
+    || /[\u0000-\u001f\u007f]/.test(saved.actor_name)) return null;
+  return { logId: log.log_id, actorName: saved.actor_name.trim() };
+}
