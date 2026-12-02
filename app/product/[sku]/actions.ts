@@ -11,7 +11,7 @@ import {
 import { getEmployeeOrdering } from "@/lib/magento/employee";
 import { getProduct, type ConfigurableVariant, type ProductConfiguration } from "@/lib/magento/product";
 import { getRepeatOrderLists, saveGroupedRepeatOrderListItem } from "@/lib/magento/repeat-orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertEmployeeCatalogueProduct, assignSelectedCatalogueEmployeeToBasket, getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
 
 function positiveQuantity(value: FormDataEntryValue | null) {
@@ -102,9 +102,10 @@ function groupedConfigurableSelections(product: ProductConfiguration, formData: 
 }
 
 export async function addProductToCartAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   const sku = String(formData.get("product_sku") || "").trim();
-  if (!sku) redirect("/catalogue");
+  if (!sku) go("/catalogue");
 
   let failure: string | null = null;
 
@@ -219,13 +220,15 @@ export async function addProductToCartAction(formData: FormData) {
   }
 
   const path = `/product/${encodeURIComponent(sku)}`;
-  redirect(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?added=1`);
+  go(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?added=1`);
 }
 
 export async function saveProductToRepeatListAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
+  if (token.startsWith("cssimp1_")) throw new Error("Repeat lists are unavailable in delegated shopping.");
   const sku = String(formData.get("product_sku") || "").trim();
-  if (!sku) redirect("/catalogue");
+  if (!sku) go("/catalogue");
 
   let failure: string | null = null;
 
@@ -270,5 +273,5 @@ export async function saveProductToRepeatListAction(formData: FormData) {
   }
 
   const path = `/product/${encodeURIComponent(sku)}`;
-  redirect(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?saved=1`);
+  go(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?saved=1`);
 }

@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { scopedPreferenceCookie } from "@/lib/delegation-session";
 import { magentoGraphQL } from "@/lib/magento/client";
 import { getActiveEmployees } from "@/lib/magento/employee";
 import { getCustomerCart, assignCartEmployee } from "@/lib/magento/cart";
@@ -69,7 +70,8 @@ export const getEmployeeCatalogueMode = cache(async (token: string): Promise<Emp
 });
 
 export async function getSelectedEmployee(mode: EmployeeCatalogueMode): Promise<SelectedEmployee | null> {
-  return readEmployeeSelection((await cookies()).get(SELECTION_COOKIE)?.value,
+  const cookie = await scopedPreferenceCookie(SELECTION_COOKIE);
+  return readEmployeeSelection((await cookies()).get(cookie.name)?.value,
     mode.customerId, mode.companyId);
 }
 
@@ -86,14 +88,17 @@ export async function setSelectedEmployee(mode: EmployeeCatalogueMode, employeeI
     companyId: mode.companyId, customerId: mode.customerId,
     employeeId, name, createdAt: Date.now(),
   });
-  (await cookies()).set(SELECTION_COOKIE, payload, {
+  const cookie = await scopedPreferenceCookie(SELECTION_COOKIE);
+  (await cookies()).set(cookie.name, payload, {
     httpOnly: true, secure: process.env.NODE_ENV === "production",
-    sameSite: "lax", path: "/", maxAge: 60 * 60 * 8,
+    sameSite: "lax", path: cookie.path, maxAge: cookie.maxAge,
   });
 }
 
 export async function clearSelectedEmployee() {
-  (await cookies()).delete(SELECTION_COOKIE);
+  const cookie = await scopedPreferenceCookie(SELECTION_COOKIE);
+  if (cookie.path === "/") (await cookies()).delete(SELECTION_COOKIE);
+  else (await cookies()).set(cookie.name, "", { httpOnly: true, secure: true, sameSite: "lax", path: cookie.path, maxAge: 0 });
 }
 
 export async function requireSelectedPolicy(token: string): Promise<{

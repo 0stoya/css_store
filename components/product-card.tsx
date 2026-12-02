@@ -1,5 +1,5 @@
 import { ArrowRight, Hash, PackageCheck, PackageX, ShieldAlert, Truck } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/store-link";
 import type { PurchaseAllowance, StockInfo } from "@/lib/magento/catalogue";
 import type { ProductBadgeValues } from "@/lib/product-badges";
 import { CatalogueProductBadges, CatalogueStockOverlay } from "./catalogue-badges";

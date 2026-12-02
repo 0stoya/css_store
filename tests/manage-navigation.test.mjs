@@ -29,5 +29,5 @@ test("Missing backend capability fails closed, without swallowing expired-token 
   assert.ok(probe.includes("error instanceof MagentoGraphQLError"));
   assert.ok(probe.includes("return false"));
   assert.ok(probe.includes("throw error"));
-  assert.ok(header.includes("{customerName ? <Link className=\"store-nav-link\" href=\"/account\""));
+  assert.ok(header.includes("customerName ? <Link className=\"store-nav-link\" href=\"/account\""));
 });

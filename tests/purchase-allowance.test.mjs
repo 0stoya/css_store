@@ -139,7 +139,7 @@ async function submitWithContexts(initial, current) {
       redirect: (location) => { throw new Navigation(location); },
       unstable_rethrow: (error) => { if (error instanceof Navigation) throw error; },
     },
-    "@/lib/session": { requireCustomerToken: async () => "token" },
+    "@/lib/session": { requireCustomerToken: async () => "token", getStoreRedirect: async (redirect) => redirect },
     "@/lib/magento/client": { MagentoGraphQLError: class MagentoGraphQLError extends Error {} },
     "@/lib/employee-delivery-review": { assertEmployeeDeliveryReviewComplete: async () => {} },
     "@/lib/controlled-employee-delivery": { assertControlledCartReady: async () => ({ controlled: false }) },

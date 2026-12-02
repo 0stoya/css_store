@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
 import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from "@/components/basket-images";
 import { EmployeePicker } from "@/components/employee-picker";
@@ -9,6 +9,8 @@ import { getBasketPageContext } from "@/lib/magento/basket-page";
 import { basketImageNeedsFallback } from "@/lib/magento/cart-images";
 import type { CartMoney } from "@/lib/magento/cart";
 import { requireCustomerToken } from "@/lib/session";
+import { getDelegationScope } from "@/lib/delegation-session";
+import { StoreActionScope } from "@/components/store-action-scope";
 import { getActivePunchOutSession } from "@/lib/punchout/active-session";
 import { isReservedPunchOutCustomer } from "@/lib/punchout/guard";
 import {
@@ -34,6 +36,7 @@ export default async function BasketPage({
   searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const scope = await getDelegationScope();
   const [basket, messages] = await Promise.all([
     getBasketPageContext(token),
     searchParams,
@@ -122,7 +125,7 @@ export default async function BasketPage({
               </div>
 
               <div className="basket-line-actions basket-production-actions">
-                <form action={updateBasketItemAction} className="basket-quantity-form">
+                <form action={updateBasketItemAction} className="basket-quantity-form"><StoreActionScope scope={scope}/>
                   <input type="hidden" name="item_uid" value={item.uid}/>
                   <QuantityStepper
                     name="quantity"
@@ -137,7 +140,7 @@ export default async function BasketPage({
                     <span>Update</span>
                   </button>
                 </form>
-                <form action={removeBasketItemAction}>
+                <form action={removeBasketItemAction}><StoreActionScope scope={scope}/>
                   <input type="hidden" name="item_uid" value={item.uid}/>
                   <button className="button secondary basket-remove-button" type="submit">
                     <Trash2 size={16} aria-hidden="true"/>
@@ -146,7 +149,7 @@ export default async function BasketPage({
                 </form>
               </div>
 
-              {ordering.usesEmployee && ordering.multiEmployeeBasket ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee">
+              {ordering.usesEmployee && ordering.multiEmployeeBasket ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee"><StoreActionScope scope={scope}/>
                 <input type="hidden" name="item_uid" value={item.uid}/>
                 <EmployeePicker employees={ordering.employees} defaultSelectedId={activeAssignedId}/>
                 <button className="button secondary" type="submit">Update Employee</button>

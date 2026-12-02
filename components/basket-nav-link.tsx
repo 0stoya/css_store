@@ -1,7 +1,7 @@
 "use client";
 
 import { ShoppingBasket } from "lucide-react";
-import Link from "next/link";
+import Link, { useStorePath } from "@/components/store-link";
 import { useEffect, useState } from "react";
 
 export function BasketNavLink({
@@ -9,6 +9,7 @@ export function BasketNavLink({
 }: {
   initialQuantity?: number;
 }) {
+  const storePath = useStorePath();
   const [quantity, setQuantity] = useState<number | undefined>(initialQuantity);
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function BasketNavLink({
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch("/api/basket/summary", {
+        const response = await fetch(storePath("/api/basket/summary"), {
           credentials: "same-origin",
           cache: "no-store",
         });
@@ -42,7 +43,7 @@ export function BasketNavLink({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [initialQuantity]);
+  }, [initialQuantity, storePath]);
 
   return <Link className="store-nav-link" href="/basket">
     <ShoppingBasket size={16} strokeWidth={2.1} aria-hidden="true"/>

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useStorePath } from "@/components/store-link";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ProductImage } from "@/components/product-image";
 import type { BasketParentPresentation, BasketProductImage } from "@/lib/magento/cart-images";
@@ -16,6 +16,7 @@ export function BasketImageProvider({
   skus: string[];
   children: ReactNode;
 }) {
+  const storePath = useStorePath();
   const uniqueSkus = useMemo(
     () => Array.from(new Set(skus.map((sku) => sku.trim()).filter(Boolean))),
     [skus],
@@ -29,7 +30,7 @@ export function BasketImageProvider({
 
     async function load() {
       try {
-        const response = await fetch("/api/basket/images", {
+        const response = await fetch(storePath("/api/basket/images"), {
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
@@ -54,7 +55,7 @@ export function BasketImageProvider({
     return () => {
       cancelled = true;
     };
-  }, [uniqueSkus]);
+  }, [uniqueSkus, storePath]);
 
   return <BasketImageContext.Provider value={presentations}>
     {children}

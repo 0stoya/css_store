@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
 import {
   ChevronDown,
@@ -21,7 +21,9 @@ import { QuantityStepper } from "@/components/quantity-stepper";
 import { SiteHeader } from "@/components/site-header";
 import { StarterKitBuilder } from "@/components/starter-kit-builder";
 import { getPdpPageContext } from "@/lib/magento/pdp-page";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
+import { getDelegationScope } from "@/lib/delegation-session";
+import { StoreActionScope } from "@/components/store-action-scope";
 import { getEmployeeCatalogueMode, getSelectedEmployee } from "@/lib/employee-catalogue";
 import { getEmployeeCataloguePolicy } from "@/lib/employee-catalogue-native";
 import { addProductToCartAction, saveProductToRepeatListAction } from "./actions";
@@ -41,11 +43,13 @@ export default async function ProductPage({
   searchParams: Promise<{ added?: string; saved?: string; error?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const scope = await getDelegationScope();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const [{ sku: rawSku }, status] = await Promise.all([params, searchParams]);
   const sku = decodeURIComponent(rawSku);
   const mode = await getEmployeeCatalogueMode(token);
   const selected = mode ? await getSelectedEmployee(mode) : null;
-  if (mode && !selected) redirect("/catalogue?choose=1");
+  if (mode && !selected) go("/catalogue?choose=1");
   if (mode && selected) {
     const policy = await getEmployeeCataloguePolicy(token, mode.companyId, selected.employeeId);
     if (policy.catalogueScope === "EXPLICIT_SKUS" && !policy.skus.includes(sku)) notFound();
@@ -121,7 +125,7 @@ export default async function ProductPage({
 
   // Keep the native simple-product cart contract and Employee assignment intact.
   // The same form moves alongside the price, or stands alone when pricing is hidden.
-  const simpleBuyForm = simpleProduct ? <form action={addProductToCartAction} className="pdp-simple-buy-form">
+  const simpleBuyForm = simpleProduct ? <form action={addProductToCartAction} className="pdp-simple-buy-form"><StoreActionScope scope={scope}/>
     <input type="hidden" name="product_sku" value={product.sku}/>
     {employeeOrdering.usesEmployee && employeeOrdering.multiEmployeeBasket ? <div className="pdp-simple-buy-employee">
       <EmployeePicker employees={employeeOrdering.employees} label="Who is this for?" defaultSelectedId={selected?.employeeId ?? null}/>
@@ -215,7 +219,7 @@ export default async function ProductPage({
             </div> : null}
           </div>
 
-          {configurable ? <form action={addProductToCartAction} className="configurable-order-card">
+          {configurable ? <form action={addProductToCartAction} className="configurable-order-card"><StoreActionScope scope={scope}/>
             <input type="hidden" name="product_sku" value={product.sku}/>
             <div className="configurable-order-card-heading">
               <h2>{configurableOrderTitle}</h2>
@@ -259,7 +263,7 @@ export default async function ProductPage({
           <span>{starterKitItems.length} kit items</span>
         </div>
 
-        <form action={addProductToCartAction} className="starter-kit-form">
+        <form action={addProductToCartAction} className="starter-kit-form"><StoreActionScope scope={scope}/>
           <input type="hidden" name="product_sku" value={product.sku}/>
 
           {employeeOrdering.usesEmployee && employeeOrdering.multiEmployeeBasket ? <section className="starter-kit-employee">
@@ -318,7 +322,7 @@ export default async function ProductPage({
 
         {!supported ? <p className="error" role="alert">This product can’t currently be ordered online.</p> : null}
 
-        <form action={grouped ? addGroupedChildToCartAction : addProductToCartAction} className={`pdp-order-form ${grouped ? "grouped-order-form" : "single-order-form"}`}>
+        <form action={grouped ? addGroupedChildToCartAction : addProductToCartAction} className={`pdp-order-form ${grouped ? "grouped-order-form" : "single-order-form"}`}><StoreActionScope scope={scope}/>
           <input type="hidden" name="product_sku" value={product.sku}/>
 
           <div className="pdp-order-main stack">

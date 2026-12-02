@@ -9,7 +9,7 @@ import {
   updateCartItem,
 } from "@/lib/magento/cart";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertEmployeeCatalogueAssignment } from "@/lib/employee-catalogue";
 
 function message(error: unknown) {
@@ -17,8 +17,8 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "The basket could not be updated.";
 }
 
-function basketRedirect(kind: "error" | "notice", value: string): never {
-  redirect(`/basket?${kind}=${encodeURIComponent(value)}`);
+function basketRedirect(go: (path: string) => never, kind: "error" | "notice", value: string): never {
+  go(`/basket?${kind}=${encodeURIComponent(value)}`);
 }
 
 function itemUid(formData: FormData) {
@@ -34,7 +34,8 @@ function employeeId(formData: FormData) {
 }
 
 export async function updateBasketItemAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -49,11 +50,12 @@ export async function updateBasketItemAction(formData: FormData) {
     failure = message(error);
   }
 
-  basketRedirect(failure ? "error" : "notice", failure || "Basket quantity updated.");
+  basketRedirect(go, failure ? "error" : "notice", failure || "Basket quantity updated.");
 }
 
 export async function removeBasketItemAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -65,11 +67,12 @@ export async function removeBasketItemAction(formData: FormData) {
     failure = message(error);
   }
 
-  basketRedirect(failure ? "error" : "notice", failure || "Item removed from basket.");
+  basketRedirect(go, failure ? "error" : "notice", failure || "Item removed from basket.");
 }
 
 export async function assignBasketEmployeeAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -85,11 +88,12 @@ export async function assignBasketEmployeeAction(formData: FormData) {
     failure = message(error);
   }
 
-  basketRedirect(failure ? "error" : "notice", failure || "Basket Employee updated.");
+  basketRedirect(go, failure ? "error" : "notice", failure || "Basket Employee updated.");
 }
 
 export async function assignBasketItemEmployeeAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -106,5 +110,5 @@ export async function assignBasketItemEmployeeAction(formData: FormData) {
     failure = message(error);
   }
 
-  basketRedirect(failure ? "error" : "notice", failure || "Basket line Employee updated.");
+  basketRedirect(go, failure ? "error" : "notice", failure || "Basket line Employee updated.");
 }

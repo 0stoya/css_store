@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { LoaderCircle } from "lucide-react";
 import { applyCheckoutDefaultsAction } from "@/app/checkout/delivery/defaults";
+import { StoreActionScope } from "@/components/store-action-scope";
 
 function ApplyButton() {
   const { pending } = useFormStatus();
@@ -12,10 +13,11 @@ function ApplyButton() {
   </button>;
 }
 
-export function CheckoutDeliveryDefaults({ cartId, companyId, customerId }: {
+export function CheckoutDeliveryDefaults({ cartId, companyId, customerId, scope = null }: {
   cartId: string;
   companyId: number;
   customerId: number;
+  scope?: string | null;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const started = useRef(false);
@@ -29,7 +31,7 @@ export function CheckoutDeliveryDefaults({ cartId, companyId, customerId }: {
       <LoaderCircle className="checkout-loading-spinner" size={20} aria-hidden="true" />
       <span>Preparing delivery…</span>
     </div>
-    <form ref={form} action={applyCheckoutDefaultsAction}>
+    <form ref={form} action={applyCheckoutDefaultsAction}><StoreActionScope scope={scope}/>
       <input type="hidden" name="cart_id" value={cartId}/>
       <input type="hidden" name="company_id" value={companyId}/>
       <input type="hidden" name="customer_id" value={customerId}/>

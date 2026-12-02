@@ -59,7 +59,7 @@ function actionFixture(mappedId, ownedAddresses, controlled = false) {
       redirect: (url) => { throw new Navigation(url); },
       unstable_rethrow: (error) => { if (error instanceof Navigation) throw error; },
     },
-    "@/lib/session": { requireCustomerToken: async () => "token" },
+    "@/lib/session": { requireCustomerToken: async () => "token", getStoreRedirect: async (redirect) => redirect },
     "@/lib/magento/cart": {
       getCustomerCartWriteContext: async () => ({ id: "cart-1", itemsV2: { items: [{ uid: "item-1" }] } }),
       assignCartEmployee: async () => { calls.push("assign"); },
@@ -112,7 +112,7 @@ test("isolated address staging blocks both native and credit-order submission", 
   assert.match(sourceText, /if \(typeof process !== "undefined"/);
   assert.ok(
     sourceText.indexOf("CSS_EMPLOYEE_ADDRESS_STAGING_NO_SUBMIT")
-      < sourceText.indexOf("const token = await requireCustomerToken();", sourceText.indexOf("export async function completeCheckoutAction")),
+      < sourceText.indexOf("const token = await requireCustomerToken(formData);", sourceText.indexOf("export async function completeCheckoutAction")),
     "staging guard must precede any checkout action",
   );
 });

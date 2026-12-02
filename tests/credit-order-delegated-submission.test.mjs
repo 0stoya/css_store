@@ -17,7 +17,9 @@ const log = (patch = {}, metadata = marker) => ({
 const order = (logs = [log()]) => ({ credit_order_id: 73, company_id: 20, creator_company_user_id: 40, logs });
 
 test("historical native submit activity identifies the original manager, not the buyer or later approver", () => {
-  assert.deepEqual(creditOrderDelegatedSubmission(order([log(), { log_id: 2, activity_type: "approve", actor_company_user_id: 55, message: "{}" }])), { logId: 1, actorName: "Original Manager" });
+  const result = creditOrderDelegatedSubmission(order([log(), { log_id: 2, activity_type: "approve", actor_company_user_id: 55, message: "{}" }]));
+  assert.ok(result);
+  assert.deepEqual({ ...result }, { logId: 1, actorName: "Original Manager" });
 });
 test("ordinary, ambiguous, malformed or mismatched histories do not invent a delegated actor", () => {
   for (const candidate of [

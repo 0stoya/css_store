@@ -1,11 +1,11 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
 import { CatalogueBadgeProvider } from "@/components/catalogue-badges";
 import { CataloguePagination } from "@/components/catalogue-pagination";
 import { ProductCard } from "@/components/product-card";
 import { SiteHeader } from "@/components/site-header";
 import { getCategoryPageContext } from "@/lib/magento/category-page";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { getEmployeeCatalogueMode, getSelectedEmployee } from "@/lib/employee-catalogue";
 import { getEmployeeCataloguePolicy } from "@/lib/employee-catalogue-native";
 
@@ -22,12 +22,13 @@ export default async function CategoryPage({
   searchParams: Promise<{ page?: string }>;
 }) {
   const token = await requireCustomerToken();
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   const [{ key: rawKey }, { page: rawPage = "1" }] = await Promise.all([params, searchParams]);
   const key = decodeURIComponent(rawKey);
   const page = Math.max(1, Math.trunc(Number(rawPage) || 1));
   const mode = await getEmployeeCatalogueMode(token);
   const selectedEmployee = mode ? await getSelectedEmployee(mode) : null;
-  if (mode && !selectedEmployee) redirect("/catalogue?choose=1");
+  if (mode && !selectedEmployee) go("/catalogue?choose=1");
   const policy = mode && selectedEmployee
     ? await getEmployeeCataloguePolicy(token, mode.companyId, selectedEmployee.employeeId)
     : null;

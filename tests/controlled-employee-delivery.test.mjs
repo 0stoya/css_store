@@ -187,7 +187,7 @@ function checkoutActionFixture() {
       },
       setShippingMethod: async () => { calls.push("method"); },
     },
-    "@/lib/session": { requireCustomerToken: async () => "customer-token" },
+    "@/lib/session": { requireCustomerToken: async () => "customer-token", getStoreRedirect: async (redirect) => redirect },
     "@/lib/magento/employee": {
       getEmployeeOrdering: async () => ({
         usesEmployee: true, multiEmployeeBasket: false,

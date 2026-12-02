@@ -13,7 +13,7 @@ import {
   clearEmployeeDeliveryReview,
   markEmployeeDeliveryReviewPending,
 } from "@/lib/employee-delivery-review";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { controlledDeliveryApplies } from "@/lib/controlled-employee-delivery";
 import { assertEmployeeCatalogueAssignment } from "@/lib/employee-catalogue";
@@ -25,8 +25,9 @@ function errorMessage(error: unknown) {
 }
 
 export async function selectCheckoutEmployeeAction(formData: FormData) {
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
   let notice = "Employee selected. Please confirm the delivery address.";
 
@@ -93,7 +94,7 @@ export async function selectCheckoutEmployeeAction(formData: FormData) {
     failure = errorMessage(error);
   }
 
-  redirect(failure
+  go(failure
     ? `/checkout/delivery?error=${encodeURIComponent(failure)}`
     : `/checkout/delivery?notice=${encodeURIComponent(notice)}`);
 }

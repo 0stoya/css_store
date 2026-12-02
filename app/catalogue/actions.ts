@@ -1,15 +1,16 @@
 "use server";
 
 import { redirect, unstable_rethrow } from "next/navigation";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { getActiveEmployees, openEmployeePurchasingApiEnabled } from "@/lib/magento/employee";
 import { getEmployeeCataloguePolicy } from "@/lib/employee-catalogue-native";
 import { getEmployeeCatalogueMode, setSelectedEmployee, clearSelectedEmployee } from "@/lib/employee-catalogue";
 
 export async function selectEmployeeCatalogueAction(formData: FormData) {
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let error: string | null = null;
   try {
     const mode = await getEmployeeCatalogueMode(token);
@@ -42,14 +43,15 @@ export async function selectEmployeeCatalogueAction(formData: FormData) {
     unstable_rethrow(failure);
     error = failure instanceof Error ? failure.message : "Employee selection is unavailable.";
   }
-  redirect(error
+  go(error
     ? "/catalogue?error=" + encodeURIComponent(error) + "&choose=1"
     : "/catalogue");
 }
 
-export async function changeEmployeeCatalogueAction() {
+export async function changeEmployeeCatalogueAction(formData: FormData) {
+  const go: (path: string) => never = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  await requireCustomerToken();
+  await requireCustomerToken(formData);
   await clearSelectedEmployee();
-  redirect("/catalogue?choose=1");
+  go("/catalogue?choose=1");
 }

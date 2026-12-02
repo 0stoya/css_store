@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link, { useStorePath } from "@/components/store-link";
 import { useEffect, useState } from "react";
 import { loadNavigationCategories } from "@/lib/client/navigation-categories";
 import type { MenuCategory } from "@/lib/magento/menu-categories";
@@ -11,12 +11,13 @@ export function HomeCategorySection({
 }: {
   scopeKey: string;
 }) {
+  const storePath = useStorePath();
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    loadNavigationCategories(scopeKey)
+    loadNavigationCategories(scopeKey, storePath("/api/navigation/categories"))
       .then((result) => {
         if (!cancelled) setCategories(result.slice(0, 8));
       })
@@ -27,7 +28,7 @@ export function HomeCategorySection({
     return () => {
       cancelled = true;
     };
-  }, [scopeKey]);
+  }, [scopeKey, storePath]);
 
   return <section className="home-category-section" aria-labelledby="home-category-heading">
     <div className="home-section-heading">

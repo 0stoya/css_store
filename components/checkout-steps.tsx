@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/store-link";
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
 
