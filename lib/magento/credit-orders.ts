@@ -36,6 +36,33 @@ export type CreditOrderItem = {
   unit_price: number;
   row_total: number;
   currency_code: string | null;
+  employee_name?: string | null;
+  employee_code?: string | null;
+  product_type?: string | null;
+  variant_skus?: string[] | null;
+  line_amounts_complete?: boolean | null;
+};
+
+export type CreditOrderReview = {
+  items: CreditOrderItem[];
+  totals: {
+    currency_code: string;
+    subtotal_excl_tax: number | null;
+    discount_amount: number | null;
+    shipping_amount: number | null;
+    tax_amount: number | null;
+    grand_total: number;
+  } | null;
+  delivery_address: {
+    recipient: string | null;
+    company: string | null;
+    street: string[];
+    city: string | null;
+    region: string | null;
+    postcode: string | null;
+    country_code: string | null;
+  } | null;
+  is_virtual: boolean | null;
 };
 
 export type CreditOrder = {
@@ -46,6 +73,7 @@ export type CreditOrder = {
   creator_company_user_id: number;
   creator_name?: string | null;
   items?: CreditOrderItem[] | null;
+  review?: CreditOrderReview | null;
   grand_total: number;
   shipping_method: string | null;
   payment_method: string | null;
@@ -154,7 +182,16 @@ const CREDIT_ORDER_SCOPE_PROBE = /* GraphQL */ `
   }
 `;
 
-const creditOrderDetailQuery = (withSnapshot: boolean) => /* GraphQL */ `
+const REVIEW_FIELDS = /* GraphQL */ `
+  review {
+    items { item_id sku name quantity unit_price row_total currency_code employee_name employee_code product_type variant_skus line_amounts_complete }
+    totals { currency_code subtotal_excl_tax discount_amount shipping_amount tax_amount grand_total }
+    delivery_address { recipient company street city region postcode country_code }
+    is_virtual
+  }
+`;
+
+const creditOrderDetailQuery = (withSnapshot: boolean, withReview = false) => /* GraphQL */ `
   query StoreCreditOrderDetail($number: String!) {
     customer { firstname lastname }
     css_company_context {
@@ -164,7 +201,7 @@ const creditOrderDetailQuery = (withSnapshot: boolean) => /* GraphQL */ `
     }
     css_credit_order(number: $number) {
       ${CREDIT_ORDER_FIELDS}
-      ${withSnapshot ? "creator_name items { item_id sku name quantity unit_price row_total currency_code }" : ""}
+      ${withReview ? `creator_name ${REVIEW_FIELDS}` : withSnapshot ? "creator_name items { item_id sku name quantity unit_price row_total currency_code }" : ""}
       comments {
         comment_id
         creator_company_user_id
@@ -252,6 +289,19 @@ export function getCreditOrder(token: string, number: string) {
 
 /** Display-only fields are never requested by mutation preflight/readback. */
 export async function getCreditOrderForDisplay(token: string, number: string) {
+  try {
+    return await magentoGraphQL<CreditOrderDetailContext>(creditOrderDetailQuery(true, true), { number }, token);
+  } catch (error) {
+    // Preserve the accepted item/name experience during phased deployment.
+    // Only the exact missing review field permits a fallback to #176.
+    const missingReview = error instanceof MagentoGraphQLError
+      && !["graphql-authorization", "graphql-authentication"].includes(error.category ?? "")
+      && /^Cannot query field ["']review["'] on type ["']CssCreditOrder["'](?:\.|$)/.test(error.message);
+    if (!missingReview) {
+      if (!missingCreditOrderDisplayField(error)) throw error;
+      return getCreditOrder(token, number);
+    }
+  }
   try {
     return await magentoGraphQL<CreditOrderDetailContext>(creditOrderDetailQuery(true), { number }, token);
   } catch (error) {
