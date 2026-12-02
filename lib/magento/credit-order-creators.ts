@@ -61,8 +61,8 @@ export function getCreditOrderCreatorLabels(
     labels.set(order.credit_order_id, "Another company user");
     pending.push(order);
   }
-  if (!pending.length) return labels;
-  return resolveLegacyNames(token, companyId!, currentUser!, pending, labels);
+  if (!pending.length || !companyId || !currentUser) return labels;
+  return resolveLegacyNames(token, companyId, currentUser, pending, labels);
 }
 
 async function resolveLegacyNames(
