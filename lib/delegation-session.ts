@@ -1,19 +1,26 @@
 import { cookies, headers } from "next/headers";
-import { isDelegatedOriginHost } from "@/lib/delegated-origin";
+import { browserGenerationForHost, isDelegatedOriginHost } from "@/lib/delegated-origin";
 import { beginAppSwitch, consumeAppSwitchState } from "@/lib/app-switch-session";
 
 const PATH = "/delegated";
 const TARGET = "css_delegation_target";
 const TOKEN = "css_delegation_session";
-const SHOP_TOKEN = "css_delegation_shop";
+// __Host- requires Secure, root path and no Domain. No sibling-origin cookie injection.
+const SHOP_TOKEN = "__Host-css_delegation_shop";
 
 export async function isDelegatedShoppingHost() {
   return isDelegatedOriginHost((await headers()).get("host"));
 }
+export async function getBrowserGeneration() {
+  return browserGenerationForHost((await headers()).get("host"));
+}
 
 async function tokenCookie() {
-  return await isDelegatedShoppingHost()
-    ? { name: SHOP_TOKEN, path: "/" } : { name: TOKEN, path: PATH };
+  const host = (await headers()).get("host");
+  const generation = browserGenerationForHost(host);
+  if (isDelegatedOriginHost(host)) return generation
+    ? { name: SHOP_TOKEN, path: "/", generation, secure: true } : null;
+  return { name: TOKEN, path: PATH, generation: null, secure: process.env.NODE_ENV === "production" };
 }
 
 function options(maxAge: number) {
@@ -50,7 +57,12 @@ export async function consumeDelegation(state: string | null) {
 
 export async function getDelegatedToken() {
   const cookie = await tokenCookie();
-  const token = (await cookies()).get(cookie.name)?.value;
+  if (!cookie) return null;
+  const raw = (await cookies()).get(cookie.name)?.value;
+  if (!raw) return null;
+  const prefix = cookie.generation ? cookie.generation + ":" : "";
+  if (!raw.startsWith(prefix)) return null;
+  const token = raw.slice(prefix.length);
   return validDelegationToken(token) ? token : null;
 }
 
@@ -60,10 +72,12 @@ export async function setDelegatedToken(token: string, expiresAt: number) {
     throw new Error("Invalid delegated session.");
   }
   const cookie = await tokenCookie();
-  (await cookies()).set(cookie.name, token, { ...options(ttl), path: cookie.path });
+  if (!cookie) throw new Error("A new browser generation is required.");
+  const value = cookie.generation ? cookie.generation + ":" + token : token;
+  (await cookies()).set(cookie.name, value, { ...options(ttl), path: cookie.path, secure: cookie.secure });
 }
 
 export async function clearDelegatedToken() {
   const cookie = await tokenCookie();
-  (await cookies()).set(cookie.name, "", { ...options(0), path: cookie.path });
+  if (cookie) (await cookies()).set(cookie.name, "", { ...options(0), path: cookie.path, secure: cookie.secure });
 }

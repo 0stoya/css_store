@@ -1,5 +1,6 @@
 import { getMagentoConfig } from "@/lib/config";
 import { validDelegationToken } from "@/lib/delegation-session";
+import { validBrowserGeneration } from "@/lib/delegated-origin";
 
 type DelegationStatus = {
   actor_user_id: number;
@@ -8,6 +9,7 @@ type DelegationStatus = {
   target_name: string;
   company_id: number;
   expires_at: number;
+  browser_generation: string | null;
   checkout_available: boolean;
 };
 
@@ -54,14 +56,16 @@ export async function exchangeDelegation(code: string, verifier: string) {
 
 export async function getDelegationStatus(token: string) {
   const data = await request<{ css_company_impersonation_status: DelegationStatus }>(
-    "query StoreDelegationStatus { css_company_impersonation_status { actor_user_id actor_name target_user_id target_name company_id expires_at checkout_available } }",
+    "query StoreDelegationStatus { css_company_impersonation_status { actor_user_id actor_name target_user_id target_name company_id expires_at browser_generation checkout_available } }",
     {}, token,
   );
   const status = data.css_company_impersonation_status;
   if (!status || !validId(status.actor_user_id) || !validId(status.target_user_id)
     || status.actor_user_id === status.target_user_id || !validId(status.company_id)
     || typeof status.actor_name !== "string" || typeof status.target_name !== "string"
-    || !validExpiry(status.expires_at) || typeof status.checkout_available !== "boolean") {
+    || !validExpiry(status.expires_at) || typeof status.checkout_available !== "boolean"
+    || (status.browser_generation !== null && !validBrowserGeneration(status.browser_generation))
+    || (status.checkout_available && status.browser_generation === null)) {
     throw new Error("Invalid delegated session status.");
   }
   return status;

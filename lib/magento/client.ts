@@ -79,6 +79,8 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
   let response: Response;
 
   try {
+    // Lazy import avoids consulting request headers on ordinary customer traffic.
+    const generation = delegated ? await (await import("@/lib/delegation-session")).getBrowserGeneration() : null;
     response = await fetch(graphqlUrl, {
       method: "POST",
       headers: {
@@ -86,7 +88,7 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...orderChannelHeaders(operation, variables),
-        ...(delegated && token ? delegatedRequestHeaders(token, storeCode, bodyText) : {}),
+        ...(delegated && token ? delegatedRequestHeaders(token, storeCode, bodyText, generation) : {}),
       },
       body: bodyText,
       cache: "no-store",
