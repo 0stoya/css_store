@@ -12,21 +12,21 @@ import {
   type CheckoutContext,
 } from "@/lib/magento/checkout";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { assertEmployeeDeliveryReviewComplete } from "@/lib/employee-delivery-review";
 import { assertControlledCartReady } from "@/lib/controlled-employee-delivery";
 import { assertEmployeeCatalogueCartReady } from "@/lib/employee-catalogue";
 import { checkCompanyDeliveryAtPayment } from "@/lib/company-delivery-policy";
 
-function paymentRedirect(kind: "error" | "notice", value: string, poRequired = false): never {
+function paymentRedirect(go: (path: string) => never, kind: "error" | "notice", value: string, poRequired = false): never {
   const params = new URLSearchParams({ [kind]: value });
   if (poRequired) params.set("po", "required");
-  redirect(`/checkout/payment?${params.toString()}`);
+  go(`/checkout/payment?${params.toString()}`);
 }
 
-function deliveryRedirect(value: string): never {
-  redirect(`/checkout/delivery?error=${encodeURIComponent(value)}`);
+function deliveryRedirect(go: (path: string) => never, value: string): never {
+  go(`/checkout/delivery?error=${encodeURIComponent(value)}`);
 }
 
 function message(error: unknown) {
@@ -81,10 +81,11 @@ function confirmationUrl(params: Record<string, string | number | boolean | null
   return `/checkout/confirmation?${search.toString()}`;
 }
 
-export async function preparePaymentAction() {
-  const token = await requireCustomerToken();
+export async function preparePaymentAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   try { await assertNormalCheckoutSession(); }
-  catch { redirect("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
+  catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
 
   try {
     const [context, ordering] = await Promise.all([
@@ -102,24 +103,25 @@ export async function preparePaymentAction() {
       await setBillingSameAsShipping(token, cart.id);
     }
   } catch (error) {
-    deliveryRedirect(message(error));
+    deliveryRedirect(go, message(error));
   }
 
-  redirect("/checkout/payment");
+  go("/checkout/payment");
 }
 
 export async function completeCheckoutAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   // Explicitly block both native orders and credit-order submissions while
   // testing address preselection against a live Magento test customer's cart.
   // The flag is not enabled in production.
   if (typeof process !== "undefined" && process.env.CSS_EMPLOYEE_ADDRESS_STAGING_NO_SUBMIT === "1") {
-    paymentRedirect("error", "Order placement is disabled on the Employee address staging instance.");
+    paymentRedirect(go, "error", "Order placement is disabled on the Employee address staging instance.");
   }
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   try { await assertNormalCheckoutSession(); }
-  catch { redirect("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
+  catch { go("/basket?error=This%20basket%20must%20be%20returned%20through%20your%20purchasing%20system."); }
   const paymentCode = String(formData.get("payment_method") || "").trim();
-  if (!paymentCode) paymentRedirect("error", "Choose a payment method.");
+  if (!paymentCode) paymentRedirect(go, "error", "Choose a payment method.");
 
   // The Store has no trusted per-buyer PO-entry capability field. Only reveal
   // the PO prompt after the existing Fluid submission validator requires one.
@@ -185,7 +187,7 @@ export async function completeCheckoutAction(formData: FormData) {
     await checkCompanyDeliveryAtPayment(token, current, "final", normalisedBook);
     if (current.css_ordering_capabilities.can_submit_credit_order) {
       const result = await submitCreditOrder(token, cart.id);
-      redirect(confirmationUrl({
+      go(confirmationUrl({
         kind: "credit",
         credit: result.credit_order_number || result.credit_order_id,
         status: result.status,
@@ -204,12 +206,12 @@ export async function completeCheckoutAction(formData: FormData) {
     }
 
     const order = await placeCheckoutOrder(token, cart.id);
-    redirect(confirmationUrl({ kind: "order", order: order.order_number }));
+    go(confirmationUrl({ kind: "order", order: order.order_number }));
   } catch (error) {
     const poRequired = creditFlow && (
       poWasRequested
       || (error instanceof MagentoGraphQLError && /^PO Number is required\.?$/i.test(error.message.trim()))
     );
-    paymentRedirect("error", message(error), poRequired);
+    paymentRedirect(go, "error", message(error), poRequired);
   }
 }

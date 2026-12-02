@@ -9,7 +9,7 @@ import {
 } from "@/lib/magento/cart";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
 import { getProduct, type ProductConfiguration } from "@/lib/magento/product";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertEmployeeCatalogueProduct, assignSelectedCatalogueEmployeeToBasket, getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
 
 function selectedUids(formData: FormData, name: string) {
@@ -60,10 +60,11 @@ function assertGroupedChildAvailable(child: NonNullable<ProductConfiguration["it
 }
 
 export async function addGroupedChildToCartAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const go = await getStoreRedirect(redirect);
+  const token = await requireCustomerToken(formData);
   const parentSku = String(formData.get("product_sku") || "").trim();
   const childSku = String(formData.get("grouped_child_sku") || "").trim();
-  if (!parentSku) redirect("/catalogue");
+  if (!parentSku) go("/catalogue");
 
   let failure: string | null = null;
 
@@ -153,5 +154,5 @@ export async function addGroupedChildToCartAction(formData: FormData) {
   }
 
   const path = `/product/${encodeURIComponent(parentSku)}`;
-  redirect(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?added=1`);
+  go(failure ? `${path}?error=${encodeURIComponent(failure)}` : `${path}?added=1`);
 }

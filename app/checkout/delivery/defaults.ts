@@ -4,7 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { defaultSavedAddress, soleUnselectedShippingMethod } from "@/lib/checkout-defaults";
 import { getDeliveryContext, setSavedShippingAddress, setShippingMethod, type DeliveryContext } from "@/lib/magento/shipping";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { assertEmployeeDeliveryReviewComplete } from "@/lib/employee-delivery-review";
 import { assertControlledCartReady, controlledDeliveryApplies, selectedCartEmployeeId } from "@/lib/controlled-employee-delivery";
@@ -30,10 +30,11 @@ function sameAddress(saved: ReturnType<typeof defaultSavedAddress>, current: Del
 // A hydrated checkout form POSTs once, never a GET/prefetch/render mutation.
 // Form IDs are stale-page checks only. All choices come from current Magento data.
 export async function applyCheckoutDefaultsAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   let failure: string | null = null;
   try {
     await assertNormalCheckoutSession();
-    const token = await requireCustomerToken();
+    const token = await requireCustomerToken(formData);
     const expectedCartId = String(formData.get("cart_id") || "");
     const expectedCompanyId = Number(formData.get("company_id"));
     const expectedCustomerId = Number(formData.get("customer_id"));
@@ -98,5 +99,5 @@ export async function applyCheckoutDefaultsAction(formData: FormData) {
     // Leave ordinary checkout controls available; don't repeat a failing automatic POST.
     failure = error instanceof Error ? error.message : "Automatic delivery selection is unavailable.";
   }
-  redirect(failure ? `/checkout/delivery?error=${encodeURIComponent(failure)}` : "/checkout/delivery?defaults=done");
+  go(failure ? `/checkout/delivery?error=${encodeURIComponent(failure)}` : "/checkout/delivery?defaults=done");
 }

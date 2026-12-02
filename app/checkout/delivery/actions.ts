@@ -7,7 +7,7 @@ import {
   setSavedShippingAddress,
   setShippingMethod,
 } from "@/lib/magento/shipping";
-import { requireCustomerToken } from "@/lib/session";
+import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
 import {
@@ -26,8 +26,8 @@ function text(formData: FormData, key: string, required = true) {
   return value;
 }
 
-function deliveryRedirect(kind: "error" | "notice", value: string): never {
-  redirect(`/checkout/delivery?${kind}=${encodeURIComponent(value)}`);
+function deliveryRedirect(go: (path: string) => never, kind: "error" | "notice", value: string): never {
+  go(`/checkout/delivery?${kind}=${encodeURIComponent(value)}`);
 }
 
 function message(error: unknown) {
@@ -46,8 +46,9 @@ function assertCheckoutContext(context: Awaited<ReturnType<typeof getDeliveryCon
 }
 
 export async function selectSavedShippingAddressAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -70,12 +71,13 @@ export async function selectSavedShippingAddressAction(formData: FormData) {
     failure = message(error);
   }
 
-  deliveryRedirect(failure ? "error" : "notice", failure || "Delivery address selected.");
+  deliveryRedirect(go, failure ? "error" : "notice", failure || "Delivery address selected.");
 }
 
 export async function setNewShippingAddressAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -88,6 +90,7 @@ export async function setNewShippingAddressAction(formData: FormData) {
     const region = text(formData, "region", false);
     const company = text(formData, "company", false);
     const saveInAddressBook = String(formData.get("save_in_address_book") || "") === "1";
+    if (token.startsWith("cssimp1_") && saveInAddressBook) throw new Error("Delegated shopping cannot modify the buyer’s address book.");
     assertCompanyNewAddress(await readCompanyDeliveryPolicy(context), saveInAddressBook);
 
     await setNewShippingAddress(token, cart.id, {
@@ -108,7 +111,7 @@ export async function setNewShippingAddressAction(formData: FormData) {
   }
 
   const saveRequested = String(formData.get("save_in_address_book") || "") === "1";
-  deliveryRedirect(
+  deliveryRedirect(go, 
     failure ? "error" : "notice",
     failure || (saveRequested
       ? "Delivery address selected. Magento will save it to your address book when the order is placed."
@@ -120,8 +123,9 @@ export async function setNewShippingAddressAction(formData: FormData) {
 // existing Magento address and a buyer-entered recipient. Browser inputs are
 // never trusted for the physical destination.
 export async function confirmControlledEmployeeDeliveryAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -162,13 +166,14 @@ export async function confirmControlledEmployeeDeliveryAction(formData: FormData
     failure = message(error);
   }
 
-  deliveryRedirect(failure ? "error" : "notice",
+  deliveryRedirect(go, failure ? "error" : "notice",
     failure || "Delivery recipient and assigned address confirmed for this order.");
 }
 
 export async function selectShippingMethodAction(formData: FormData) {
+  const go = await getStoreRedirect(redirect);
   await assertNormalCheckoutSession();
-  const token = await requireCustomerToken();
+  const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
   try {
@@ -192,5 +197,5 @@ export async function selectShippingMethodAction(formData: FormData) {
     failure = message(error);
   }
 
-  deliveryRedirect(failure ? "error" : "notice", failure || "Delivery method selected.");
+  deliveryRedirect(go, failure ? "error" : "notice", failure || "Delivery method selected.");
 }
