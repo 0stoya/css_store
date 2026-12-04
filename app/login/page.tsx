@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCustomerToken } from "@/lib/session";
 import { loginAction } from "./actions";
@@ -59,6 +60,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               />
             </label>
             <button className="button" type="submit">Sign in</button>
+            <Link href="/forgot-password">Forgot password or need to activate your account?</Link>
           </form>
         </div>
       </div>

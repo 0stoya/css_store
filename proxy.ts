@@ -12,7 +12,15 @@ export function proxy(request: NextRequest) {
   const isShop = path === SHOP_ROOT || path.startsWith(SHOP_ROOT + "/");
   const isHandoff = path.startsWith(HANDOFF_ROOT + "/");
   const start = path === "/delegated/start";
-  if (!isShop && !isHandoff && !start) return NextResponse.next({ request: { headers } });
+  if (!isShop && !isHandoff && !start) {
+    const response = NextResponse.next({ request: { headers } });
+    if (path === "/reset-password" || path === "/forgot-password") {
+      response.headers.set("Cache-Control", "private, no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
+    return response;
+  }
   let origin: URL;
   try { origin = storeOrigin(); } catch { return new NextResponse("Company impersonation unavailable.", { status: 503 }); }
   if (request.headers.get("host")?.toLowerCase() !== origin.host.toLowerCase()) {

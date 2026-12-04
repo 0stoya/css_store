@@ -32,3 +32,17 @@ export async function resetCustomerPassword(email: string, resetPasswordToken: s
   );
   return data.resetPassword === true;
 }
+
+const REQUEST_PASSWORD_RESET = /* GraphQL */ `
+  mutation StoreRequestPasswordReset($email: String!) {
+    requestPasswordResetEmail(email: $email)
+  }
+`;
+
+// Guest native recovery, never an integration/admin/delegated token.
+export async function requestCustomerPasswordReset(email: string) {
+  const data = await magentoGraphQL<{ requestPasswordResetEmail: boolean }>(
+    REQUEST_PASSWORD_RESET, { email },
+  );
+  return data.requestPasswordResetEmail === true;
+}
