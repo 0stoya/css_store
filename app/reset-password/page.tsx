@@ -1,6 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
-import { ResetPasswordForm } from "./reset-password-form";
+import { PasswordSetup } from "./reset-password-form";
 
 export const metadata = {
   title: "Set your password",
@@ -32,14 +31,9 @@ export default async function ResetPasswordPage({
           <header className="login-form-header">
             <p className="eyebrow">Account access</p>
             <h1 id="password-setup-heading">Set your password</h1>
-            <p>Use the secure link in your invitation to complete your account setup.</p>
+            <p>Use your secure email link to set or reset your password.</p>
           </header>
-          {token
-            ? <ResetPasswordForm email={email} token={token} />
-            : <div className="stack">
-                <p className="error" role="alert">Your password setup link is missing or incomplete. Ask your company administrator to send a new invitation.</p>
-                <Link href="/login">Back to sign in</Link>
-              </div>}
+          <PasswordSetup email={email} queryToken={token} />
         </div>
       </div>
     </section>

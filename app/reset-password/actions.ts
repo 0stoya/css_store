@@ -17,7 +17,7 @@ export async function setPasswordAction(
     return { success: false, error: "Enter the email address associated with this account." };
   }
   if (!token || token.length > 255) {
-    return { success: false, error: "Your password setup link is incomplete. Request a fresh invitation." };
+    return { success: false, error: "Your password setup link is incomplete. Request a new link." };
   }
   if (password.length < 8 || password.length > 256) {
     return { success: false, error: "Enter a password of at least 8 characters." };
@@ -30,7 +30,7 @@ export async function setPasswordAction(
     const success = await resetCustomerPassword(email, token, password);
     return success
       ? { success: true, error: null }
-      : { success: false, error: "Your password could not be set. Request a new invitation if the link has expired." };
+      : { success: false, error: "Your password could not be set. Request a new link if it has expired." };
   } catch {
     // Do not echo Magento errors or any reset token/password back to the client.
     return { success: false, error: "Your password could not be set. The link may have expired, or the password may not meet the account policy." };
