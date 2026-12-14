@@ -1,3 +1,4 @@
+import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
 import { basketImageNeedsFallback, getGroupedParentPresentationMap } from "@/lib/magento/cart-images";
 import { MagentoGraphQLError, magentoGraphQL } from "@/lib/magento/client";
 
@@ -126,55 +127,51 @@ export type NativeCartAddInput = {
 
 const CART_WRITE_FIELDS = /* GraphQL */ `
   id
-  itemsV2 {
-    items {
-      uid
-      quantity
-      product { sku }
-      ... on ConfigurableCartItem { configured_variant { sku } }
-      css_employee { employee_id employee_name employee_code }
-    }
+  items {
+    uid
+    quantity
+    product { sku }
+    ... on ConfigurableCartItem { configured_variant { sku } }
+    css_employee { employee_id employee_name employee_code }
   }
 `;
 
 const CART_SUMMARY_FIELDS = /* GraphQL */ `
   id
   total_quantity
-  itemsV2 { items { uid } }
+  items { uid }
 `;
 
 const CART_FIELDS = /* GraphQL */ `
   id
   total_quantity
-  itemsV2 {
-    items {
-      uid
-      quantity
-      product {
-        allowance_product_id: id
-        sku
-        name
-        stock_status
-        small_image { url label }
-        css_stock_info { available stock_status delivery_message }
-        css_purchase_constraints {
-          minimum_quantity
-          maximum_quantity
-          quantity_increment
-          increments_enforced
-        }
+  items {
+    uid
+    quantity
+    product {
+      allowance_product_id: id
+      sku
+      name
+      stock_status
+      small_image { url label }
+      css_stock_info { available stock_status delivery_message }
+      css_purchase_constraints {
+        minimum_quantity
+        maximum_quantity
+        quantity_increment
+        increments_enforced
       }
-      prices {
-        price { value currency }
-        row_total { value currency }
-      }
-      ... on ConfigurableCartItem {
-        configured_variant { sku name }
-        configurable_options { option_label value_label }
-      }
-      css_kit { employee_id employee_name employee_code parent_kit_product_id }
-      css_employee { employee_id employee_name employee_code }
     }
+    prices {
+      price { value currency }
+      row_total { value currency }
+    }
+    ... on ConfigurableCartItem {
+      configured_variant { sku name }
+      configurable_options { option_label value_label }
+    }
+    css_kit { employee_id employee_name employee_code parent_kit_product_id }
+    css_employee { employee_id employee_name employee_code }
   }
   prices {
     subtotal_excluding_tax { value currency }
@@ -300,8 +297,8 @@ const ASSIGN_ITEM_EMPLOYEE = /* GraphQL */ `
 `;
 
 export async function getCustomerCart(token: string) {
-  const data = await magentoGraphQL<{ customerCart: CartSnapshot }>(CUSTOMER_CART, {}, token);
-  const cart = data.customerCart;
+  const data = await magentoGraphQL<{ customerCart: NativeCart<CartSnapshot> }>(CUSTOMER_CART, {}, token);
+  const cart = normalizeNativeCart(data.customerCart);
   const fallbackSkus = cart.itemsV2.items
     .filter((item) => basketImageNeedsFallback(item.product.small_image))
     .map((item) => item.configured_variant?.sku || item.product.sku);
@@ -336,13 +333,13 @@ export async function getCustomerCart(token: string) {
 }
 
 export async function getCustomerCartWriteContext(token: string) {
-  const data = await magentoGraphQL<{ customerCart: CartWriteSnapshot }>(CUSTOMER_CART_WRITE, {}, token);
-  return data.customerCart;
+  const data = await magentoGraphQL<{ customerCart: NativeCart<CartWriteSnapshot> }>(CUSTOMER_CART_WRITE, {}, token);
+  return normalizeNativeCart(data.customerCart);
 }
 
 export async function getCustomerCartSummary(token: string) {
-  const data = await magentoGraphQL<{ customerCart: CartSummarySnapshot }>(CUSTOMER_CART_SUMMARY, {}, token);
-  return data.customerCart;
+  const data = await magentoGraphQL<{ customerCart: NativeCart<CartSummarySnapshot> }>(CUSTOMER_CART_SUMMARY, {}, token);
+  return normalizeNativeCart(data.customerCart);
 }
 
 export function cartHasItems(cart: Pick<CartSummarySnapshot, "total_quantity" | "itemsV2">) {
@@ -358,7 +355,7 @@ export async function addNativeProducts(
 
   const data = await magentoGraphQL<{
     addProductsToCart: {
-      cart: CartWriteSnapshot;
+      cart: NativeCart<CartWriteSnapshot>;
       user_errors: Array<{ code: string; message: string }>;
     };
   }>(
@@ -377,7 +374,7 @@ export async function addNativeProducts(
 
   const error = data.addProductsToCart.user_errors[0];
   if (error) throw new MagentoGraphQLError(error.message, error.code);
-  return data.addProductsToCart.cart;
+  return normalizeNativeCart(data.addProductsToCart.cart);
 }
 
 export function addNativeProduct(
@@ -389,21 +386,21 @@ export function addNativeProduct(
 }
 
 export async function updateCartItem(token: string, cartId: string, itemUid: string, quantity: number) {
-  const data = await magentoGraphQL<{ updateCartItems: { cart: CartWriteSnapshot } }>(
+  const data = await magentoGraphQL<{ updateCartItems: { cart: NativeCart<CartWriteSnapshot> } }>(
     UPDATE_CART_ITEM,
     { cartId, itemUid, quantity },
     token,
   );
-  return data.updateCartItems.cart;
+  return normalizeNativeCart(data.updateCartItems.cart);
 }
 
 export async function removeCartItem(token: string, cartId: string, itemUid: string) {
-  const data = await magentoGraphQL<{ removeItemFromCart: { cart: CartWriteSnapshot } }>(
+  const data = await magentoGraphQL<{ removeItemFromCart: { cart: NativeCart<CartWriteSnapshot> } }>(
     REMOVE_CART_ITEM,
     { cartId, itemUid },
     token,
   );
-  return data.removeItemFromCart.cart;
+  return normalizeNativeCart(data.removeItemFromCart.cart);
 }
 
 export async function addGroupedConfigurableProduct(
@@ -417,7 +414,7 @@ export async function addGroupedConfigurableProduct(
 ) {
   const data = await magentoGraphQL<{
     cssAddGroupedConfigurableProductsToCart: {
-      cart: CartWriteSnapshot;
+      cart: NativeCart<CartWriteSnapshot>;
       purchase_decision: { status: string; reason: string | null };
     };
   }>(
@@ -444,7 +441,7 @@ export async function addGroupedConfigurableProduct(
       result.purchase_decision.status,
     );
   }
-  return result.cart;
+  return normalizeNativeCart(result.cart);
 }
 
 export async function addNativeGroupedProducts(
@@ -458,7 +455,7 @@ export async function addNativeGroupedProducts(
   if (!input.items.length) throw new Error("Choose at least one grouped product quantity.");
 
   const data = await magentoGraphQL<{
-    cssAddNativeGroupedProductsToCart: CartWriteSnapshot;
+    cssAddNativeGroupedProductsToCart: NativeCart<CartWriteSnapshot>;
   }>(
     ADD_NATIVE_GROUPED,
     {
@@ -470,16 +467,16 @@ export async function addNativeGroupedProducts(
     },
     token,
   );
-  return data.cssAddNativeGroupedProductsToCart;
+  return normalizeNativeCart(data.cssAddNativeGroupedProductsToCart);
 }
 
 export async function assignCartEmployee(token: string, cartId: string, employeeId: number) {
-  const data = await magentoGraphQL<{ cssAssignCartEmployee: CartWriteSnapshot }>(
+  const data = await magentoGraphQL<{ cssAssignCartEmployee: NativeCart<CartWriteSnapshot> }>(
     ASSIGN_CART_EMPLOYEE,
     { cartId, employeeId },
     token,
   );
-  return data.cssAssignCartEmployee;
+  return normalizeNativeCart(data.cssAssignCartEmployee);
 }
 
 export async function assignCartItemEmployee(
@@ -488,10 +485,10 @@ export async function assignCartItemEmployee(
   itemUid: string,
   employeeId: number,
 ) {
-  const data = await magentoGraphQL<{ cssAssignCartItemEmployee: CartWriteSnapshot }>(
+  const data = await magentoGraphQL<{ cssAssignCartItemEmployee: NativeCart<CartWriteSnapshot> }>(
     ASSIGN_ITEM_EMPLOYEE,
     { cartId, itemUid, employeeId },
     token,
   );
-  return data.cssAssignCartItemEmployee;
+  return normalizeNativeCart(data.cssAssignCartItemEmployee);
 }

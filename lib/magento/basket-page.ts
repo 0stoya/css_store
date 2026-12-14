@@ -1,3 +1,4 @@
+import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
 import type { CartSnapshot } from "@/lib/magento/cart";
 import { magentoGraphQL } from "@/lib/magento/client";
 import { getActiveEmployees, type EmployeeOrdering } from "@/lib/magento/employee";
@@ -23,7 +24,7 @@ type BasketPageQuery = {
     uses_employee: boolean;
     multi_employee_basket: boolean;
   };
-  customerCart: BasketPageCart;
+  customerCart: NativeCart<BasketPageCart>;
 };
 
 const BASKET_PAGE = /* GraphQL */ `
@@ -46,47 +47,45 @@ const BASKET_PAGE = /* GraphQL */ `
     customerCart {
       id
       total_quantity
-      itemsV2 {
-        items {
-          uid
-          quantity
-          product {
-            allowance_product_id: id
-            sku
-            name
+      items {
+        uid
+        quantity
+        product {
+          allowance_product_id: id
+          sku
+          name
+          stock_status
+          small_image { url label }
+          css_stock_info {
+            available
             stock_status
-            small_image { url label }
-            css_stock_info {
-              available
-              stock_status
-              delivery_message
-            }
-            css_purchase_constraints {
-              minimum_quantity
-              maximum_quantity
-              quantity_increment
-              increments_enforced
-            }
+            delivery_message
           }
-          prices {
-            price { value currency }
-            row_total { value currency }
+          css_purchase_constraints {
+            minimum_quantity
+            maximum_quantity
+            quantity_increment
+            increments_enforced
           }
-          ... on ConfigurableCartItem {
-            configured_variant { sku name }
-            configurable_options { option_label value_label }
-          }
-          css_kit {
-            employee_id
-            employee_name
-            employee_code
-            parent_kit_product_id
-          }
-          css_employee {
-            employee_id
-            employee_name
-            employee_code
-          }
+        }
+        prices {
+          price { value currency }
+          row_total { value currency }
+        }
+        ... on ConfigurableCartItem {
+          configured_variant { sku name }
+          configurable_options { option_label value_label }
+        }
+        css_kit {
+          employee_id
+          employee_name
+          employee_code
+          parent_kit_product_id
+        }
+        css_employee {
+          employee_id
+          employee_name
+          employee_code
         }
       }
       prices {
@@ -148,7 +147,7 @@ export async function getBasketPageContext(token: string): Promise<BasketPageCon
     selectedCompany: selectedCompany
       ? { company_id: selectedCompany.company_id, name: selectedCompany.name }
       : null,
-    cart: data.customerCart,
+    cart: normalizeNativeCart(data.customerCart),
     ordering,
   };
 }

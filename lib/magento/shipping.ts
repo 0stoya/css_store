@@ -1,3 +1,4 @@
+import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
 import { magentoGraphQL } from "@/lib/magento/client";
 import { openEmployeePurchasingApiEnabled } from "@/lib/magento/employee";
 import type { CartEmployeeAssignment, CartKitMetadata, CartMoney } from "@/lib/magento/cart";
@@ -175,18 +176,16 @@ const DELIVERY_CONTEXT = /* GraphQL */ `
     customerCart {
       id
       total_quantity
-      itemsV2 {
-        items {
-          uid
-          quantity
-          product { sku name }
-          ... on ConfigurableCartItem {
-            configured_variant { sku name }
-            configurable_options { option_label value_label }
-          }
-          css_kit { employee_id employee_name employee_code parent_kit_product_id }
-          css_employee { employee_id employee_name employee_code }
+      items {
+        uid
+        quantity
+        product { sku name }
+        ... on ConfigurableCartItem {
+          configured_variant { sku name }
+          configurable_options { option_label value_label }
         }
+        css_kit { employee_id employee_name employee_code parent_kit_product_id }
+        css_employee { employee_id employee_name employee_code }
       }
       shipping_addresses { ${SHIPPING_ADDRESS_FIELDS} }
       prices {
@@ -268,11 +267,14 @@ const SET_SHIPPING_METHOD = /* GraphQL */ `
   }
 `;
 
-export function getDeliveryContext(token: string) {
-  return magentoGraphQL<DeliveryContext>(
+export async function getDeliveryContext(token: string): Promise<DeliveryContext> {
+  const data = await magentoGraphQL<Omit<DeliveryContext, "customerCart"> & {
+    customerCart: NativeCart<DeliveryContext["customerCart"]>;
+  }>(
     openEmployeePurchasingApiEnabled() ? DELIVERY_CONTEXT_OPEN : DELIVERY_CONTEXT,
     {}, token,
   );
+  return { ...data, customerCart: normalizeNativeCart(data.customerCart) };
 }
 
 export async function setSavedShippingAddress(token: string, cartId: string, customerAddressId: number) {
