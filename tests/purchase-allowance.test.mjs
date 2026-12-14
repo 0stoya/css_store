@@ -64,9 +64,10 @@ test("credit workflow does not always imply an approval-required button", () => 
 test("checkout query requests all display fields without changing placement mutations", async () => {
   const calls = [];
   const checkout = load(root, "lib/magento/checkout.ts", {
+    "@/lib/magento/cart-compat": load(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": { magentoGraphQL: async (query, variables, token) => {
       calls.push({ query, variables, token });
-      return { placeOrder: { order: { order_number: "X" } }, cssSubmitCreditOrder: { credit_order_id: 1 } };
+      return { customerCart: { id: "cart", items: [] }, placeOrder: { order: { order_number: "X" } }, cssSubmitCreditOrder: { credit_order_id: 1 } };
     } },
   });
   await checkout.getCheckoutContext("test-token");
@@ -82,13 +83,14 @@ test("checkout query requests all display fields without changing placement muta
 test("basket read has labels and decisions; cart write queries stay minimal", async () => {
   const calls = [];
   const cart = load(root, "lib/magento/cart.ts", {
+    "@/lib/magento/cart-compat": load(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": { MagentoGraphQLError: Error, magentoGraphQL: async (query) => {
       calls.push(query);
       return {
         customerCart: {
           id: "cart",
           total_quantity: 0,
-          itemsV2: { items: [] },
+          items: [],
           prices: null,
           css_purchase_eligibility: null,
           css_company_credit: null,
@@ -102,7 +104,7 @@ test("basket read has labels and decisions; cart write queries stay minimal", as
             base_currency: "GBP",
           },
         },
-        updateCartItems: { cart: {} },
+        updateCartItems: { cart: { id: "cart", items: [] } },
       };
     } },
     "@/lib/magento/cart-images": {

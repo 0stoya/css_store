@@ -9,11 +9,12 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 test("native Magento grouped children are added using the real parent contract", async () => {
   const calls = [];
   const cart = load(root, "lib/magento/cart.ts", {
+    "@/lib/magento/cart-compat": load(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": {
       MagentoGraphQLError: Error,
       magentoGraphQL: async (query, variables, token) => {
         calls.push({ query, variables, token });
-        return { cssAddNativeGroupedProductsToCart: { id: "cart", itemsV2: { items: [] } } };
+        return { cssAddNativeGroupedProductsToCart: { id: "cart", items: [] } };
       },
     },
     "@/lib/magento/cart-images": {
@@ -46,6 +47,7 @@ test("native Magento grouped children are added using the real parent contract",
 
 test("native grouped cart rejects an empty selection before contacting Magento", async () => {
   const cart = load(root, "lib/magento/cart.ts", {
+    "@/lib/magento/cart-compat": load(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": {
       MagentoGraphQLError: Error,
       magentoGraphQL: () => { throw new Error("should not be called"); },

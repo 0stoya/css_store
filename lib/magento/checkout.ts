@@ -1,3 +1,4 @@
+import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
 import { magentoGraphQL } from "@/lib/magento/client";
 import type { CartEmployeeAssignment, CartKitMetadata, CartMoney } from "@/lib/magento/cart";
 import type { PurchaseAllowanceEligibility } from "@/lib/purchase-allowance";
@@ -104,18 +105,16 @@ const CHECKOUT_CONTEXT = /* GraphQL */ `
     customerCart {
       id
       total_quantity
-      itemsV2 {
-        items {
-          uid
-          quantity
-          product { allowance_product_id: id sku name }
-          ... on ConfigurableCartItem {
-            configured_variant { sku name }
-            configurable_options { option_label value_label }
-          }
-          css_kit { employee_id employee_name employee_code parent_kit_product_id }
-          css_employee { employee_id employee_name employee_code }
+      items {
+        uid
+        quantity
+        product { allowance_product_id: id sku name }
+        ... on ConfigurableCartItem {
+          configured_variant { sku name }
+          configurable_options { option_label value_label }
         }
+        css_kit { employee_id employee_name employee_code parent_kit_product_id }
+        css_employee { employee_id employee_name employee_code }
       }
       shipping_addresses {
         firstname
@@ -255,8 +254,11 @@ const SUBMIT_CREDIT_ORDER = /* GraphQL */ `
   }
 `;
 
-export function getCheckoutContext(token: string) {
-  return magentoGraphQL<CheckoutContext>(CHECKOUT_CONTEXT, {}, token);
+export async function getCheckoutContext(token: string): Promise<CheckoutContext> {
+  const data = await magentoGraphQL<Omit<CheckoutContext, "customerCart"> & {
+    customerCart: NativeCart<CheckoutContext["customerCart"]>;
+  }>(CHECKOUT_CONTEXT, {}, token);
+  return { ...data, customerCart: normalizeNativeCart(data.customerCart) };
 }
 
 export async function setBillingSavedAddress(token: string, cartId: string, customerAddressId: number) {
