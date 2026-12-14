@@ -111,7 +111,7 @@ const COMPANY_ORDERS = /* GraphQL */ `
           css_employee { employee_id employee_name employee_code }
         }
         total {
-          subtotal_excl_tax { value currency }
+          subtotal_excl_tax: subtotal { value currency }
           total_shipping { value currency }
           total_tax { value currency }
           grand_total { value currency }

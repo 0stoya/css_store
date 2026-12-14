@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getMagentoConfig } from "@/lib/config";
 import { orderChannelHeaders, delegatedRequestHeaders } from "@/lib/magento/order-channel";
 
-type GraphQLErrorItem = { message?: string; extensions?: { category?: string } };
+type GraphQLErrorItem = { message?: string; path?: unknown; extensions?: { category?: string } };
 type GraphQLBody<T> = { data?: T; errors?: GraphQLErrorItem[] };
 
 export class MagentoGraphQLError extends Error {
@@ -18,6 +18,57 @@ export class MagentoGraphQLError extends Error {
 
 function graphQLOperationName(query: string) {
   return query.match(/\b(?:query|mutation)\s+([A-Za-z0-9_]+)/)?.[1] || "AnonymousGraphQL";
+}
+
+// Fixed operation/field allowlists: no raw Magento messages, variables,
+// response payloads, credentials, IDs or untrusted extension values in logs.
+const CART_DIAGNOSTIC_OPERATIONS = new Set([
+  "StoreCustomerCartSummary", "StoreCustomerCartWriteContext", "StoreCustomerCart",
+  "StoreEmployeeConfiguration", "StoreActiveEmployees", "StoreBuyableEmployees",
+  "StoreAddProducts", "StoreAddGroupedConfigurable", "StoreAddNativeGrouped",
+  "StoreAssignCartEmployee", "StoreAssignCartItemEmployee",
+]);
+const CART_DIAGNOSTIC_FIELDS = new Set([
+  "customerCart", "id", "total_quantity", "itemsV2", "items", "uid",
+  "quantity", "product", "sku", "name", "configured_variant", "css_employee",
+  "employee_id", "employee_name", "employee_code", "company_id", "active",
+  "full_name", "department", "purchase_control_role_id",
+  "css_company_employee_configuration", "css_company_employees",
+  "css_company_buyable_employees", "uses_employee", "multi_employee_basket",
+  "page_info", "current_page", "total_pages", "total_count",
+  "prices", "css_kit", "css_purchase_eligibility", "css_company_credit",
+  "css_company_discount", "css_stock_info", "css_purchase_constraints",
+  "addProductsToCart", "cssAddGroupedConfigurableProductsToCart",
+  "cssAddNativeGroupedProductsToCart", "cssAssignCartEmployee",
+  "cssAssignCartItemEmployee", "cart", "user_errors", "purchase_decision",
+]);
+const CART_DIAGNOSTIC_CATEGORIES = new Set([
+  "graphql-authentication", "graphql-authorization", "graphql-input",
+  "graphql-no-such-entity", "internal", "graphql-serialization",
+]);
+function diagnosticPath(value: unknown): string {
+  if (!Array.isArray(value) || value.length === 0) return "(not supplied)";
+  return value.slice(0, 12).map(part =>
+    typeof part === "number" ? "[index]" :
+      typeof part === "string" && CART_DIAGNOSTIC_FIELDS.has(part) ? part : "[other]"
+  ).join(".");
+}
+function logCartDiagnostic(operation: string, token: string | undefined, status: number,
+  errors: GraphQLErrorItem[] | undefined) {
+  if (!CART_DIAGNOSTIC_OPERATIONS.has(operation)) return;
+  const safeErrors = Array.isArray(errors) ? errors : [];
+  console.warn("[store:cart-gql]", JSON.stringify({
+    operation,
+    tokenKind: token?.startsWith("cssimp1_") ? "delegated" : token ? "customer-token" : "none",
+    http: status,
+    errorCount: safeErrors.length,
+    errors: safeErrors.slice(0, 3).map(error => ({
+      path: diagnosticPath(error?.path),
+      category: typeof error?.extensions?.category === "string"
+        && CART_DIAGNOSTIC_CATEGORIES.has(error.extensions.category)
+        ? error.extensions.category : "(not supplied or unrecognized)",
+    })),
+  }));
 }
 
 function graphQLTimingThreshold() {
@@ -101,6 +152,9 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
 
   const body = await readGraphQLBody<T>(response);
   const firstError = body?.errors?.[0];
+  if (firstError || !response.ok || !body?.data) {
+    logCartDiagnostic(operation, token, response.status, body?.errors);
+  }
 
   if (token && isCustomerSessionFailure(response.status, firstError)) {
     logGraphQLTiming(operation, startedAt, "session-expired", response.status);
