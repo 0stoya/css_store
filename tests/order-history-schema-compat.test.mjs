@@ -13,6 +13,9 @@ test("company orders query requests only supported item price fields", async () 
     "@/lib/magento/client": {
       magentoGraphQL: async (query, variables, token) => {
         calls.push({ query, variables, token });
+        if (/\bsubtotal_excl_tax\s*\{/.test(query)) {
+          throw new Error('Cannot query field "subtotal_excl_tax" on type "OrderTotal".');
+        }
         if (/prices\s*\{/.test(query)) {
           throw new Error('Cannot query field "prices" on type "OrderItemInterface".');
         }
@@ -24,7 +27,7 @@ test("company orders query requests only supported item price fields", async () 
               number: "100000001", order_date: "2026-10-21", status: "Complete",
               items: [{ id: "1", product_sku: "A800", product_name: "Work glove",
                 quantity_ordered: 2, product_sale_price: { value: 4.2, currency: "GBP" } }],
-              total: { grand_total: { value: 8.4, currency: "GBP" } },
+              total: { subtotal_excl_tax: { value: 7, currency: "GBP" }, grand_total: { value: 8.4, currency: "GBP" } },
             }],
           },
         };
@@ -36,11 +39,14 @@ test("company orders query requests only supported item price fields", async () 
   assert.match(calls[0].query, /css_company_orders\(currentPage:/);
   assert.match(calls[0].query, /product_sale_price\s*\{\s*value currency\s*\}/);
   assert.doesNotMatch(calls[0].query, /\bprices\s*\{/);
+  assert.match(calls[0].query, /subtotal_excl_tax:\s*subtotal\s*\{\s*value currency\s*\}/);
+  assert.doesNotMatch(calls[0].query, /\bsubtotal_excl_tax\s*\{/);
   assert.match(calls[0].query, /css_employee\s*\{/);
   assert.match(calls[0].query, /selected_options/);
   assert.equal(calls[0].token, "company-user-token");
   assert.equal(calls[0].variables.currentPage, 1);
   assert.equal(result.css_company_orders.total_count, 1);
+  assert.equal(result.css_company_orders.items[0].total.subtotal_excl_tax.value, 7);
   assert.equal(result.css_company_orders.items[0].items[0].product_sale_price.value, 4.2);
 });
 
@@ -49,6 +55,7 @@ test("UI shows verified unit price and order-level totals but does not invent it
   const orders = source("lib/magento/orders.ts");
   assert.match(page, /money\(item\.product_sale_price\)/);
   assert.match(page, /money\(order\.total\?\.grand_total\)/);
+  assert.match(page, /money\(order\.total\?\.subtotal_excl_tax\)/);
   assert.match(page, /quantity_ordered/);
   assert.doesNotMatch(page, /item\.prices|Row total/);
   assert.doesNotMatch(orders, /prices:\s*\{/);
