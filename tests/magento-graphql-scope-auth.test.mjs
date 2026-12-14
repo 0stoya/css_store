@@ -18,7 +18,7 @@ class NextRedirect extends Error {
 // Execute the *real* Magento GraphQL client against an isolated fake HTTP
 // response. The redirect is a throwing Next.js stand-in, so any accidental
 // cookie-clearing/session-expired navigation makes the test fail.
-function clientFor(response) {
+function clientFor(response, logger = console) {
   const source = readFileSync(new URL("../lib/magento/client.ts", import.meta.url), "utf8");
   const javascript = ts.transpileModule(source, {
     fileName: "lib/magento/client.ts",
@@ -52,7 +52,7 @@ function clientFor(response) {
     Date,
     Error,
     process: { env: {} },
-    console,
+    console: logger,
   }, { filename: "lib/magento/client.ts" });
   return mod.exports;
 }
@@ -138,4 +138,53 @@ test("an unrelated GraphQL input error on 403 is NOT silently hidden as no acces
       && error.category === "graphql-input"
       && error.status === 403
   );
+});
+
+test("cart failure logs only operation, field path and safe metadata, without changing the error", async () => {
+  const logs = [];
+  const client = clientFor(new Response(JSON.stringify({
+    data: { customerCart: { id: "private-cart-id" } },
+    errors: [{
+      message: "Internal server error private-customer-value",
+      path: ["customerCart", "itemsV2", "items", 12, "uid", "private-customer-value"],
+      extensions: { category: "private-category" },
+    }],
+  }), { status: 200 }), { warn: (...args) => logs.push(args) });
+  await assert.rejects(
+    () => client.magentoGraphQL("query StoreCustomerCartSummary { customerCart { id } }",
+      { hidden: "private-variable" }, "private-token"),
+    error => error.name === "MagentoGraphQLError" && error.status === 200
+  );
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][0], "[store:cart-gql]");
+  const entry = JSON.parse(logs[0][1]);
+  assert.equal(entry.operation, "StoreCustomerCartSummary");
+  assert.equal(entry.tokenKind, "customer-token");
+  assert.equal(entry.http, 200);
+  assert.equal(entry.errorCount, 1);
+  assert.equal(entry.errors[0].path, "customerCart.itemsV2.items.[index].uid.[other]");
+  assert.equal(entry.errors[0].category, "(not supplied or unrecognized)");
+  assert.doesNotMatch(JSON.stringify(logs), /private-/);
+});
+test("employee failure without a supplied GraphQL path is reported, never retried", async () => {
+  const logs = [];
+  const client = clientFor(graphqlResponse(200, "Internal server error", "internal"),
+    { warn: (...args) => logs.push(args) });
+  await assert.rejects(() => client.magentoGraphQL(
+    "query StoreEmployeeConfiguration { css_company_employee_configuration { uses_employee } }", {}, "customer"
+  ), error => error.name === "MagentoGraphQLError");
+  assert.equal(logs.length, 1);
+  const entry = JSON.parse(logs[0][1]);
+  assert.equal(entry.operation, "StoreEmployeeConfiguration");
+  assert.equal(entry.errors[0].path, "(not supplied)");
+  assert.equal(entry.errors[0].category, "internal");
+});
+test("successful basket and unrelated errors do not emit cart diagnostics", async () => {
+  const logs = [];
+  const logger = { warn: (...args) => logs.push(args) };
+  const success = clientFor(new Response(JSON.stringify({data:{customerCart:{total_quantity:2}}}), {status:200}), logger);
+  await success.magentoGraphQL("query StoreCustomerCartSummary { customerCart { total_quantity } }", {}, "customer");
+  const failure = clientFor(graphqlResponse(200, "Internal server error"), logger);
+  await assert.rejects(() => failure.magentoGraphQL("query StoreCompanyOrders { customer { firstname } }", {}, "customer"));
+  assert.equal(logs.length, 0);
 });
