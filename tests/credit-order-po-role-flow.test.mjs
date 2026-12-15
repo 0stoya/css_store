@@ -10,6 +10,7 @@ const source = (path) => readFileSync(new URL("../" + path, import.meta.url), "u
 function paymentFixture() {
   const requests = [];
   const checkout = loadTypeScript(root, "lib/magento/checkout.ts", {
+    "@/lib/magento/cart-compat": loadTypeScript(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": {
       magentoGraphQL: async (query, variables, token) => {
         requests.push({ query, variables, token });
@@ -52,10 +53,12 @@ test("server forwards a validated requested PO through existing Magento payment 
   assert.doesNotMatch(requests[0].query, /cssAdmin|css_admin/);
 });
 
-test("checkout reveals a required PO only after the existing Fluid validator asks for it", () => {
+test("checkout uses verified PO policy with the legacy PO-required retry on older schema", () => {
   const page = source("app/checkout/payment/page.tsx");
   const action = source("app/checkout/payment/actions.ts");
-  assert.match(page, /const poRequired = usesCreditOrder && messages\.po === "required";/);
+  assert.match(page, /const poRequired = usesCreditOrder && \(poPolicy/);
+  assert.match(page, /poPolicy\.mode === "REQUIRED" && poPolicy\.can_enter_manual_po/);
+  assert.match(page, /: messages\.po === "required"\)/);
   assert.match(page, /\{poRequired \? <section className="payment-po-required"/);
   assert.match(page, /name="po_requested" value="1"/);
   assert.match(page, /name="purchase_order_number"/);

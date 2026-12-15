@@ -17,6 +17,7 @@ import { CheckoutSteps } from "@/components/checkout-steps";
 import { SiteHeader } from "@/components/site-header";
 import type { CartMoney } from "@/lib/magento/cart";
 import { getCheckoutContext } from "@/lib/magento/checkout";
+import { getPoReferencePolicy, type PoReferencePolicy } from "@/lib/magento/po-reference-policy";
 import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { getDelegationScope } from "@/lib/delegation-session";
 import { StoreActionScope } from "@/components/store-action-scope";
@@ -73,7 +74,20 @@ export default async function PaymentPage({
     && capabilities.company_active
     && capabilities.can_checkout;
   const usesCreditOrder = capabilities.can_submit_credit_order;
-  const poRequired = usesCreditOrder && messages.po === "required";
+  let poPolicy: PoReferencePolicy | null = null;
+  let poPolicyError = false;
+  if (usesCreditOrder && canCheckout && checkout.css_company_context.selected_company_id) {
+    try {
+      poPolicy = await getPoReferencePolicy(token, checkout.css_company_context.selected_company_id);
+    } catch {
+      poPolicyError = true;
+    }
+  }
+  const poRequired = usesCreditOrder && (poPolicy
+    ? poPolicy.mode === "REQUIRED" && poPolicy.can_enter_manual_po
+    : messages.po === "required");
+  const poOptional = usesCreditOrder && poPolicy?.mode === "OPTIONAL" && poPolicy.can_enter_manual_po;
+  const poAuto = usesCreditOrder && poPolicy?.mode === "AUTO";
   const nativeApprovalAllowed = usesCreditOrder || cart.css_purchase_eligibility?.approval_status === "ALLOWED";
   const employeeConfig = checkout.css_company_employee_configuration;
   const singleEmployeeCheckout = employeeConfig.uses_employee && !employeeConfig.multi_employee_basket;
@@ -94,7 +108,7 @@ export default async function PaymentPage({
     try { await checkCompanyDeliveryAtPayment(token, checkout, "review"); }
     catch { deliveryPolicyError = true; }
   }
-  const ready = baseReady && !deliveryPolicyError;
+  const ready = baseReady && !deliveryPolicyError && !poPolicyError;
   const submitLabel = checkoutSubmitLabel(usesCreditOrder, cart.css_purchase_eligibility?.approval_status);
 
   return <>
@@ -112,6 +126,7 @@ export default async function PaymentPage({
 
       {messages.error ? <p className="error" role="alert">{messages.error}</p> : null}
       {messages.notice ? <p className="success" role="status">{messages.notice}</p> : null}
+      {poPolicyError ? <p className="error" role="alert">The PO reference policy could not be verified. Refresh before submitting.</p> : null}
       {deliveryPolicyError ? <p className="error" role="alert">Delivery could not be verified against your company settings. <Link href="/checkout/delivery">Return to delivery</Link>.</p> : null}
 
       {!cart.total_quantity ? <section className="empty card"><h2>Your basket is empty</h2><p><Link className="button" href="/catalogue">Browse products</Link></p></section> : null}
@@ -167,6 +182,21 @@ export default async function PaymentPage({
               </label>
               <small id="payment-po-format">1–16 letters, numbers or dashes. This is checked by Magento when you submit.</small>
             </section> : null}
+
+            {poOptional ? <section className="payment-po-required" aria-labelledby="payment-po-optional-heading">
+              <h3 id="payment-po-optional-heading">Purchase order number (optional)</h3>
+              <label className="field" htmlFor="payment-optional-po">
+                <span>PO number</span>
+                <input id="payment-optional-po" name="purchase_order_number" type="text"
+                  maxLength={16} pattern="[A-Za-z0-9-]{1,16}" autoComplete="off"
+                  spellCheck={false} placeholder="e.g. PO-12345"/>
+              </label>
+              <small>Leave blank if you do not have a customer PO.</small>
+            </section> : null}
+            {poAuto ? <div className="payment-context-row">
+              <ReceiptText size={17} aria-hidden="true"/>
+              <div><strong>Automatic PO reference</strong><span>A unique system reference will be created when you submit.</span></div>
+            </div> : null}
 
             {shippingAddress ? <div className="payment-context-row">
               <ReceiptText size={17} aria-hidden="true"/>
