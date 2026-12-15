@@ -32,3 +32,37 @@ export async function getPoReferencePolicy(token: string, companyId: number): Pr
     throw error;
   }
 }
+
+export type CreditOrderPoReference = { mode: PoReferencePolicy["mode"]; reference: string | null };
+const ORDER_REFERENCE = /* GraphQL */ `
+  query StoreCreditOrderPoReference($number: String!) {
+    css_credit_order(number: $number) {
+      credit_order_id company_id po_reference { mode reference }
+    }
+  }
+`;
+
+export async function getCreditOrderPoReference(
+  token: string, number: string, companyId: number, creditOrderId: number,
+): Promise<CreditOrderPoReference | null> {
+  try {
+    const data = await magentoGraphQL<{
+      css_credit_order: { credit_order_id: number; company_id: number; po_reference: CreditOrderPoReference | null };
+    }>(ORDER_REFERENCE, { number }, token);
+    const order = data.css_credit_order;
+    if (!order || order.company_id !== companyId || order.credit_order_id !== creditOrderId) {
+      throw new Error("Magento returned PO information for a different credit order.");
+    }
+    const po = order.po_reference;
+    if (po !== null && (!po || !["REQUIRED", "OPTIONAL", "AUTO"].includes(po.mode)
+      || (po.reference !== null && typeof po.reference !== "string"))) {
+      throw new Error("Magento did not return valid PO reference information.");
+    }
+    return po;
+  } catch (error) {
+    if (error instanceof MagentoGraphQLError
+      && error.category !== "graphql-authorization"
+      && /^Cannot query field "po_reference" on type "CssCreditOrder"\./.test(error.message)) return null;
+    throw error;
+  }
+}

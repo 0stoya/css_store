@@ -50,3 +50,18 @@ test("Optional manual input does not request mandatory PO and Auto has no synthe
   assert.doesNotMatch(auto, /<input/);
   assert.match(auto, /Automatic PO reference/);
 });
+
+test("generated PO readback is bound to the already verified credit order", async () => {
+  const api = fixture(async (query, vars, token) => {
+    assert.match(query, /po_reference \{ mode reference \}/);
+    assert.equal(vars.number, "000000042");
+    assert.equal(token, "customer-token");
+    return { css_credit_order: { company_id: 42, credit_order_id: 83, po_reference: { mode: "AUTO", reference: "AUTO-16" } } };
+  });
+  assert.equal((await api.getCreditOrderPoReference("customer-token", "000000042", 42, 83)).reference, "AUTO-16");
+  await assert.rejects(api.getCreditOrderPoReference("customer-token", "000000042", 42, 84), /different credit order/);
+});
+test("old credit order schema omits reference without inventing a number", async () => {
+  const api = fixture(async (_q, _v, _t, Err) => { throw new Err('Cannot query field "po_reference" on type "CssCreditOrder".'); });
+  assert.equal(await api.getCreditOrderPoReference("customer-token", "000000042", 42, 83), null);
+});
