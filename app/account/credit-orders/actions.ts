@@ -6,11 +6,12 @@ import {
   addCreditOrderComment,
   getCreditOrder,
   performCreditOrderAction,
+  readPoOutcome,
   setCreditOrderPurchaseOrderNumber,
 } from "@/lib/magento/credit-orders";
 import { requireCustomerToken } from "@/lib/session";
 
-type DetailSource = "approvals" | "po" | undefined;
+type DetailSource = "ready" | "approvals" | "po" | undefined;
 
 function detailRedirect(
   number: string,
@@ -19,7 +20,7 @@ function detailRedirect(
   from?: DetailSource,
 ): never {
   const query = new URLSearchParams({ [kind]: message });
-  if (from === "approvals") query.set("from", "approvals");
+  if (from === "approvals" || from === "ready") query.set("from", from);
   if (from === "po") {
     // After a PO is saved, the clerk can lose detail-view permission even if
     // subsequent Magento order conversion fails. Never send a clerk back to
@@ -40,7 +41,7 @@ function cleanNumber(value: FormDataEntryValue | null) {
 
 function detailSource(formData: FormData): DetailSource {
   const source = String(formData.get("from") || "");
-  return source === "approvals" || source === "po" ? source : undefined;
+  return source === "ready" || source === "approvals" || source === "po" ? source : undefined;
 }
 
 export async function creditOrderLifecycleAction(formData: FormData) {
@@ -154,59 +155,57 @@ export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData
     detailRedirect(number, "error", "PO number must contain 1–16 letters, numbers or dashes.", from);
   }
 
-  let poMutationAttempted = false;
-  let submittedOrder: Awaited<ReturnType<typeof setCreditOrderPurchaseOrderNumber>> | null = null;
+  let current: Awaited<ReturnType<typeof getCreditOrder>>["css_credit_order"];
   try {
-    const current = (await getCreditOrder(token, number)).css_credit_order;
+    current = (await getCreditOrder(token, number)).css_credit_order;
     if (!current.actions.can_enter_po_number) {
       throw new Error("You cannot enter a PO number for this credit order. Check its approval status and your PO role.");
     }
-
-    poMutationAttempted = true;
-    submittedOrder = await setCreditOrderPurchaseOrderNumber(token, number, purchaseOrderNumber);
   } catch (error) {
-    // Saving the PO and creating the sales order are distinct backend steps.
-    // A placement exception can arrive AFTER the PO and its activity log are
-    // saved, and an authorised queue consumer may place the order later.
-    // Never present such a mixed outcome as a definitive failed PO submission.
-    unstable_rethrow(error);
-    if (!poMutationAttempted) {
-      detailRedirect(number, "error", errorMessage(error), from);
-    }
-    revalidatePath("/account", "layout");
-
-    let readback: Awaited<ReturnType<typeof getCreditOrder>>["css_credit_order"] | null = null;
-    try {
-      readback = (await getCreditOrder(token, number)).css_credit_order;
-    } catch (readError) {
-      unstable_rethrow(readError);
-      // Detail access can disappear after a PO-only clerk's accepted entry.
-      // An unreadable result must never be claimed successful.
-    }
-
-    if (readback?.status === "order_placed" && (readback.order_id ?? 0) > 0) {
-      const salesOrder = readback.order_number ? ` Sales order ${readback.order_number} created.` : " Sales order created.";
-      detailRedirect(number, "notice", `PO number saved.${salesOrder}`, "po");
-    }
-    if (readback?.logs.some((entry) => entry.activity_type === "set_purchase_order_number")) {
-      detailRedirect(number, "notice", "PO number saved. Sales order not yet confirmed.", "po");
-    }
-
-    detailRedirect(
-      number,
-      "error",
-      "PO outcome unconfirmed. An administrator must check whether the PO was saved and whether a sales order exists before anyone retries.",
-      from,
-    );
+    detailRedirect(number, "error", errorMessage(error), from);
   }
-  if (poMutationAttempted) revalidatePath("/account", "layout");
 
-  // Confirm the sales order only when Magento returns a linked, placed order.
-  // The PO clerk may lose detail-view permission when the order leaves the queue.
-  const salesOrderPlaced = submittedOrder?.status === "order_placed"
-    && (submittedOrder.order_id ?? 0) > 0;
-  const notice = salesOrderPlaced
-    ? `PO number saved. Sales order${submittedOrder?.order_number ? ` ${submittedOrder.order_number}` : ""} created.`
-    : "PO number saved. Sales order not yet confirmed.";
+  const matches = (order: Pick<typeof current, "number" | "company_id" | "credit_order_id">) =>
+    order.number === current.number && order.company_id === current.company_id
+      && order.credit_order_id === current.credit_order_id;
+  let saved = false;
+  let placed: { order_number: string | null } | null = null;
+  try {
+    const result = await setCreditOrderPurchaseOrderNumber(token, number, purchaseOrderNumber);
+    if (matches(result)) {
+      saved = true;
+      if (result.status === "order_placed" && (result.order_id ?? 0) > 0) placed = result;
+    }
+  } catch (error) {
+    // Placement can throw after the PO is committed. Never repeat the write.
+    unstable_rethrow(error);
+  }
+  revalidatePath("/account", "layout");
+
+  if (!placed) {
+    try {
+      const order = await readPoOutcome(token, number);
+      if (order && matches(order)) {
+        const linked = order.status === "order_placed" && (order.order_id ?? 0) > 0;
+        const legacy = !("po_reference" in order);
+        saved = legacy
+          ? saved || linked || Boolean(order.logs?.some(entry => entry.activity_type === "set_purchase_order_number"))
+          : order.po_reference?.reference === purchaseOrderNumber;
+        if (linked && saved) placed = order;
+      } else if (order) {
+        saved = false;
+      }
+    } catch (error) {
+      // A PO clerk can lose read access as soon as the reference is saved.
+      unstable_rethrow(error);
+    }
+  }
+  if (!saved) {
+    detailRedirect(number, "error",
+      "PO outcome unconfirmed. An administrator must check whether the PO was saved and whether a sales order exists before anyone retries. Credit order " + number + ".", from);
+  }
+  const notice = placed
+    ? "PO number saved. Sales order" + (placed.order_number ? " " + placed.order_number : "") + " created."
+    : "PO number saved. Sales order not yet confirmed. Ask an authorised buyer to check Ready to place for credit order " + number + ".";
   detailRedirect(number, "notice", notice, "po");
 }

@@ -88,10 +88,11 @@ export default async function CreditOrderPage({
     || canPlace;
   const fromApprovals = messages.from === "approvals" && canApprove;
   const fromPoQueue = messages.from === "po" && canEnterPo;
-  const backHref = fromApprovals ? "/account/credit-orders?scope=APPROVAL"
+  const fromReady = messages.from === "ready";
+  const backHref = fromReady ? "/account/credit-orders/ready" : fromApprovals ? "/account/credit-orders?scope=APPROVAL"
     : fromPoQueue ? "/account/credit-orders?scope=PO" : "/account/credit-orders";
-  const backLabel = fromApprovals ? "Back to approvals" : fromPoQueue ? "Back to PO queue" : "Back to credit orders";
-  const approvalContext = fromApprovals ? <input type="hidden" name="from" value="approvals"/>
+  const backLabel = fromReady ? "Back to placement queue" : fromApprovals ? "Back to approvals" : fromPoQueue ? "Back to PO queue" : "Back to credit orders";
+  const approvalContext = fromReady ? <input type="hidden" name="from" value="ready"/> : fromApprovals ? <input type="hidden" name="from" value="approvals"/>
     : fromPoQueue ? <input type="hidden" name="from" value="po"/> : null;
 
   const decisionContext = <>
