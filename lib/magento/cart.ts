@@ -241,7 +241,7 @@ const UPDATE_CART_ITEM = /* GraphQL */ `
         cart_items: [{ cart_item_uid: $itemUid, quantity: $quantity }]
       }
     ) {
-      cart { ${CART_WRITE_FIELDS} }
+      cart { ${CART_SUMMARY_FIELDS} }
     }
   }
 `;
@@ -249,7 +249,7 @@ const UPDATE_CART_ITEM = /* GraphQL */ `
 const REMOVE_CART_ITEM = /* GraphQL */ `
   mutation StoreRemoveCartItem($cartId: String!, $itemUid: ID!) {
     removeItemFromCart(input: { cart_id: $cartId, cart_item_uid: $itemUid }) {
-      cart { ${CART_WRITE_FIELDS} }
+      cart { ${CART_SUMMARY_FIELDS} }
     }
   }
 `;
@@ -386,7 +386,7 @@ export function addNativeProduct(
 }
 
 export async function updateCartItem(token: string, cartId: string, itemUid: string, quantity: number) {
-  const data = await magentoGraphQL<{ updateCartItems: { cart: NativeCart<CartWriteSnapshot> } }>(
+  const data = await magentoGraphQL<{ updateCartItems: { cart: NativeCart<CartSummarySnapshot> } }>(
     UPDATE_CART_ITEM,
     { cartId, itemUid, quantity },
     token,
@@ -395,7 +395,7 @@ export async function updateCartItem(token: string, cartId: string, itemUid: str
 }
 
 export async function removeCartItem(token: string, cartId: string, itemUid: string) {
-  const data = await magentoGraphQL<{ removeItemFromCart: { cart: NativeCart<CartWriteSnapshot> } }>(
+  const data = await magentoGraphQL<{ removeItemFromCart: { cart: NativeCart<CartSummarySnapshot> } }>(
     REMOVE_CART_ITEM,
     { cartId, itemUid },
     token,

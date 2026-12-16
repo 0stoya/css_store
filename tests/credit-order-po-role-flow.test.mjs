@@ -10,6 +10,7 @@ const source = (path) => readFileSync(new URL("../" + path, import.meta.url), "u
 function paymentFixture() {
   const requests = [];
   const checkout = loadTypeScript(root, "lib/magento/checkout.ts", {
+    "@/lib/magento/cart-compat": loadTypeScript(root, "lib/magento/cart-compat.ts"),
     "@/lib/magento/client": {
       magentoGraphQL: async (query, variables, token) => {
         requests.push({ query, variables, token });

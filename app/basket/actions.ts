@@ -62,7 +62,10 @@ export async function removeBasketItemAction(formData: FormData) {
     const uid = itemUid(formData);
     const cart = await getCustomerCartSummary(token);
     if (!cart.itemsV2.items.some((item) => item.uid === uid)) throw new Error("That basket item is no longer available.");
-    await removeCartItem(token, cart.id, uid);
+    const current = await removeCartItem(token, cart.id, uid);
+    if (current.id !== cart.id || current.itemsV2.items.some((item) => item.uid === uid)) {
+      throw new Error("Magento did not confirm removal. Review the basket before retrying.");
+    }
   } catch (error) {
     failure = message(error);
   }

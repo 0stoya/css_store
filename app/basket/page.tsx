@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
 import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from "@/components/basket-images";
 import { EmployeePicker } from "@/components/employee-picker";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { BasketReloadButton } from "./reload-button";
 import { PurchaseAllowanceSummary } from "@/components/purchase-allowance-summary";
 import { SiteHeader } from "@/components/site-header";
 import { getBasketPageContext } from "@/lib/magento/basket-page";
@@ -41,12 +42,42 @@ export default async function BasketPage({
     getBasketPageContext(token),
     searchParams,
   ]);
+  if (basket.recoveryOnly) {
+    return <>
+      <SiteHeader customerName={basket.customerName} companyName={basket.selectedCompany?.name} basketQuantity={basket.cart.total_quantity}/>
+      <main className="shell basket-page">
+        <div className="basket-heading">
+          <div><p className="eyebrow">Company basket</p><h1>Basket</h1>
+            <p className="muted">{basket.cart.total_quantity} items retained.</p></div>
+          <Link className="button secondary" href="/catalogue">Continue shopping</Link>
+        </div>
+        {messages.error ? <p className="error basket-message" role="alert">{messages.error}</p> : null}
+        {messages.notice ? <p className="success basket-message" role="status">{messages.notice}</p> : null}
+        <section className="card basket-card stack" aria-label="Basket recovery">
+          <p className="error" role="alert">Some item details could not be loaded. Prices, employee assignments and purchase controls cannot be verified in this view. Remove an affected item or reload the basket. Checkout is unavailable.</p>
+          <div><BasketReloadButton/></div>
+        </section>
+        <section className="basket-lines" aria-label="Basket items">
+          {basket.cart.itemsV2.items.map(item => <article className="card basket-card stack" key={item.uid}>
+            <h2>{item.product.name}</h2>
+            <p className="muted small">Product SKU {item.product.sku} · Quantity {item.quantity}</p>
+            {item.configurable_options?.map(option => <p key={option.option_label + ":" + option.value_label}>{option.option_label}: {option.value_label}</p>)}
+            <form action={removeBasketItemAction}><StoreActionScope scope={scope}/>
+              <input type="hidden" name="item_uid" value={item.uid}/>
+              <button className="button secondary" type="submit"><Trash2 size={16} aria-hidden="true"/> Remove</button>
+            </form>
+          </article>)}
+        </section>
+      </main>
+    </>;
+  }
   const [punchout, punchoutPrincipal] = await Promise.all([
     getActivePunchOutSession(),
     isReservedPunchOutCustomer(token),
   ]);
   const { cart, ordering, selectedCompany: selected, customerName } = basket;
   const items = cart.itemsV2.items;
+  const unverifiedItems = new Set(basket.recovery?.unverifiedItemUids || []);
   const fallbackSkus = items
     .filter((item) => basketImageNeedsFallback(item.product.small_image))
     .map((item) => item.configured_variant?.sku || item.product.sku);
@@ -72,6 +103,10 @@ export default async function BasketPage({
 
       {messages.error ? <p className="error basket-message" role="alert">{messages.error}</p> : null}
       {messages.notice ? <p className="success basket-message" role="status">{messages.notice}</p> : null}
+      {basket.recovery ? <section className="card basket-card stack basket-message" aria-label="Basket recovery">
+        <p className="error" role="alert">Some basket variant details could not be verified. Your items are retained. Remove the affected items or reload the basket before checkout. Employee changes are unavailable until the basket can be fully verified.</p>
+        <div><BasketReloadButton/></div>
+      </section> : null}
 
       {!items.length ? <section className="empty card">
         <h2>Your basket is empty</h2>
@@ -83,7 +118,8 @@ export default async function BasketPage({
             <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items} />
             {items.map((item) => {
             const assignedId = employeeId(item);
-            const effectiveSku = item.configured_variant?.sku || item.product.sku;
+            const variantUnverified = unverifiedItems.has(item.uid);
+            const effectiveSku = variantUnverified ? item.product.sku : item.configured_variant?.sku || item.product.sku;
             const activeAssignedId = assignedId !== null && activeEmployeeIds.has(assignedId) ? assignedId : null;
             const constraints = item.product.css_purchase_constraints;
             return <article className="card basket-line basket-production-line" key={item.uid}>
@@ -98,7 +134,9 @@ export default async function BasketPage({
                 <div className="basket-line-copy">
                   <div className="basket-line-badges">
                     {item.css_kit ? <span className="badge">Grouped item</span> : null}
-                    <span className="badge">{item.product.css_stock_info.stock_status || item.product.stock_status || "Stock status unavailable"}</span>
+                    {variantUnverified
+                      ? <span className="badge">Requires attention</span>
+                      : <span className="badge">{item.product.css_stock_info?.stock_status || item.product.stock_status || "Stock status unavailable"}</span>}
                   </div>
                   <h2>
                     <BasketProductTitleLink
@@ -107,7 +145,8 @@ export default async function BasketPage({
                       productName={item.product.name}
                     />
                   </h2>
-                  <p className="muted small">SKU {effectiveSku}</p>
+                  <p className="muted small">{variantUnverified ? "Parent SKU" : "SKU"} {effectiveSku}</p>
+                  {variantUnverified ? <p className="error" role="status">The selected variant could not be verified. Remove this item or reload the basket.</p> : null}
                   {item.configurable_options?.length ? <div className="basket-option-chips" aria-label="Selected options">
                     {item.configurable_options.map((option) => <span key={`${option.option_label}:${option.value_label}`}>
                       <strong>{option.option_label}</strong>
@@ -133,9 +172,10 @@ export default async function BasketPage({
                     min={constraints?.minimum_quantity ?? 0.0001}
                     max={constraints?.maximum_quantity ?? undefined}
                     step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
+                    disabled={variantUnverified}
                     compact
                   />
-                  <button className="button secondary basket-update-button" type="submit">
+                  <button className="button secondary basket-update-button" type="submit" disabled={variantUnverified}>
                     <RefreshCw size={15} aria-hidden="true"/>
                     <span>Update</span>
                   </button>
@@ -149,7 +189,10 @@ export default async function BasketPage({
                 </form>
               </div>
 
-              {ordering.usesEmployee && ordering.multiEmployeeBasket ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee"><StoreActionScope scope={scope}/>
+              {ordering.usesEmployee && ordering.multiEmployeeBasket && basket.recovery ? <p className="muted small">
+                Employee: {item.css_employee?.employee_name || item.css_kit?.employee_name || "Not assigned"}
+              </p> : null}
+              {ordering.usesEmployee && ordering.multiEmployeeBasket && !basket.recovery ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee"><StoreActionScope scope={scope}/>
                 <input type="hidden" name="item_uid" value={item.uid}/>
                 <EmployeePicker employees={ordering.employees} defaultSelectedId={activeAssignedId}/>
                 <button className="button secondary" type="submit">Update Employee</button>
@@ -169,7 +212,12 @@ export default async function BasketPage({
             </dl>
 
             <div className="basket-checkout-action">
-              {punchout ? <>
+              {basket.recovery ? <>
+                <p className="error" role="status">Resolve the affected items and reload the basket before continuing.</p>
+                <button className="button" type="button" disabled>
+                  {punchout ? "Return basket to purchasing system" : "Continue to checkout"}
+                </button>
+              </> : punchout ? <>
                 <p className="muted small">Review your basket, then return it to your purchasing system for approval.</p>
                 <form method="POST" action="/api/punchout/return">
                   <button className="button" type="submit">Return basket to purchasing system <ArrowRight size={18} aria-hidden="true"/></button>
