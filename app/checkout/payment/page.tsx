@@ -110,7 +110,9 @@ export default async function PaymentPage({
         </Link>
       </header>
 
-      {messages.error ? <p className="error" role="alert">{messages.error}</p> : null}
+      {messages.error ? <p className="error" role="alert">{messages.error}
+        {usesCreditOrder && !token.startsWith("cssimp1_") ? <> <Link href="/account/credit-orders">Check credit orders</Link></> : null}
+      </p> : null}
       {messages.notice ? <p className="success" role="status">{messages.notice}</p> : null}
       {deliveryPolicyError ? <p className="error" role="alert">Delivery could not be verified against your company settings. <Link href="/checkout/delivery">Return to delivery</Link>.</p> : null}
 
@@ -223,6 +225,9 @@ export default async function PaymentPage({
               {shippingMethod ? <span className="payment-shipping-method"><Truck size={15} aria-hidden="true"/>{shippingMethod.carrier_title || shippingMethod.carrier_code} · {shippingMethod.method_title || shippingMethod.method_code}</span> : null}
             </div> : null}
 
+            {usesCreditOrder ? <p className="muted small">
+              Check the confirmation for a sales order number. If approval or placement is still required, open Credit orders in your account.
+            </p> : null}
             <button className="button payment-submit checkout-forward" type="submit" disabled={!ready || !methods.length}>
               <span>{submitLabel}</span>
               <ArrowRight size={17} aria-hidden="true"/>
