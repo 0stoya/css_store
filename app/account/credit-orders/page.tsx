@@ -110,6 +110,7 @@ export default async function CreditOrdersPage({
     <header className="account-workspace-heading">
       <h1>{isApprovalQueue ? "Order approvals" : isPoQueue ? "Awaiting PO numbers" : "Credit orders"}</h1>
       {selectedCompany && data.css_company_context.companies.length > 1 ? <p className="muted">{selectedCompany.name} · Use Switch company to review another company’s orders.</p> : null}
+      {!token.startsWith("cssimp1_") && selectedCompany ? <Link className="button secondary" href="/account/credit-orders/ready">Ready to place</Link> : null}
       {!isApprovalQueue && allowedScopes.has("APPROVAL") ? <Link className="button secondary" href="/account/credit-orders?scope=APPROVAL">Review approvals</Link> : null}
     </header>
 

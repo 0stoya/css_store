@@ -18,6 +18,7 @@ function fixture({ mutation, readback } = {}) {
   const paths = [];
   let reads = 0;
   const initial = { css_credit_order: {
+    number: "000000012", credit_order_id: 12, company_id: 10,
     actions: { can_enter_po_number: true },
     status: "approved",
     order_id: null,
@@ -40,9 +41,15 @@ function fixture({ mutation, readback } = {}) {
         if (result instanceof Error) throw result;
         return result;
       },
+      readPoOutcome: async () => {
+        reads++;
+        if (readback instanceof Error) throw readback;
+        if (!readback) return null;
+        return { ...initial.css_credit_order, ...readback.css_credit_order };
+      },
       setCreditOrderPurchaseOrderNumber: async () => {
         if (mutation instanceof Error) throw mutation;
-        return mutation;
+        return { ...initial.css_credit_order, ...mutation };
       },
       addCreditOrderComment: async () => {},
       performCreditOrderAction: async () => {},
@@ -148,4 +155,30 @@ test("PO list/read error never claims no action was performed", () => {
   assert.doesNotMatch(screen, /No credit-order action has been performed/);
   assert.match(screen, /An earlier PO or order action may still have been saved/);
   assert.match(screen, /before submitting anything again/);
+});
+
+test("readback after a successful save detects a subsequently placed order", async () => {
+  const { actions, reads } = fixture({
+    mutation: { status: "approved" },
+    readback: { css_credit_order: { status: "order_placed", order_id: 19, order_number: "000019", po_reference: { reference: "PO-012" } } },
+  });
+  const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+  assert.equal(reads(), 2);
+  assert.match(url.searchParams.get("notice"), /Sales order 000019 created/);
+});
+
+test("exact persisted PO directs the buyer to the queue even without an activity log", async () => {
+  const { actions } = fixture({ mutation: new Error("timeout"),
+    readback: { css_credit_order: { po_reference: { reference: "PO-012" } } } });
+  const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+  assert.match(url.searchParams.get("notice"), /Ready to place.*000000012/);
+});
+
+test("conflicting PO or order identity stays unconfirmed", async () => {
+  for (const fields of [{ company_id: 99 }, { credit_order_id: 99 }, { po_reference: { reference: "other" } }]) {
+    const { actions } = fixture({ mutation: new Error("timeout"),
+      readback: { css_credit_order: { po_reference: { reference: "PO-012" }, ...fields } } });
+    const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+    assert.match(url.searchParams.get("error"), /unconfirmed/);
+  }
 });

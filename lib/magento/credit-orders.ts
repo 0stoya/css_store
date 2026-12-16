@@ -250,7 +250,7 @@ const ADD_COMMENT = /* GraphQL */ `
 
 const SET_PURCHASE_ORDER_NUMBER = /* GraphQL */ `
   mutation StoreSetCreditOrderPurchaseOrderNumber($input: CssSetCreditOrderPurchaseOrderNumberInput!) {
-    cssSetCreditOrderPurchaseOrderNumber(input: $input) { ${CREDIT_ORDER_FIELDS} }
+    cssSetCreditOrderPurchaseOrderNumber(input: $input) { credit_order_id company_id number status order_id order_number }
   }
 `;
 
@@ -366,12 +366,38 @@ export async function addCreditOrderComment(token: string, number: string, comme
   return data.cssAddCreditOrderComment;
 }
 
+// Read only the evidence needed after a PO write. Avoid unrelated comments,
+// display fields and action resolvers which may fail after the order changes.
+export async function readPoOutcome(token: string, number: string) {
+  type Outcome = Pick<CreditOrder, "credit_order_id" | "company_id" | "number" | "status" | "order_id" | "order_number"> & {
+    po_reference?: { reference: string | null } | null;
+    logs?: { activity_type: string | null }[];
+  };
+  try {
+    const result = await magentoGraphQL<{ css_credit_order: Outcome }>(
+      `query StorePoOutcome($number: String!) {
+        css_credit_order(number: $number) {
+          credit_order_id company_id number status order_id order_number
+          po_reference { reference }
+        }
+      }`, { number }, token,
+    );
+    return result.css_credit_order;
+  } catch (error) {
+    if (!(error instanceof MagentoGraphQLError)
+      || ["graphql-authorization", "graphql-authentication"].includes(error.category ?? "")
+      || !/^Cannot query field ["']po_reference["'] on type ["']CssCreditOrder["']/.test(error.message)) throw error;
+    return (await getCreditOrder(token, number)).css_credit_order as Outcome;
+  }
+}
+
 export async function setCreditOrderPurchaseOrderNumber(
   token: string,
   number: string,
   purchaseOrderNumber: string,
 ) {
-  const data = await magentoGraphQL<{ cssSetCreditOrderPurchaseOrderNumber: CreditOrder }>(
+  type SavedOrder = Pick<CreditOrder, "credit_order_id" | "company_id" | "number" | "status" | "order_id" | "order_number">;
+  const data = await magentoGraphQL<{ cssSetCreditOrderPurchaseOrderNumber: SavedOrder }>(
     SET_PURCHASE_ORDER_NUMBER,
     { input: { number, purchase_order_number: purchaseOrderNumber } },
     token,

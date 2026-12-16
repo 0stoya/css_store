@@ -130,7 +130,9 @@ test("successful and partial-failure credit transitions refresh live account bad
   const actions = source("app/account/credit-orders/actions.ts");
   assert.match(actions, /import \{ revalidatePath \} from "next\/cache"/);
   assert.match(actions, /lifecycleMutationAttempted = true/);
-  assert.match(actions, /poMutationAttempted = true/);
+  const po = actions.slice(actions.indexOf("export async function setCreditOrderPurchaseOrderNumberAction"));
   assert.match(actions, /if \(lifecycleMutationAttempted\) revalidatePath\("\/account", "layout"\)/);
-  assert.match(actions, /if \(poMutationAttempted\) revalidatePath\("\/account", "layout"\)/);
+  const write = po.indexOf("await setCreditOrderPurchaseOrderNumber(");
+  const refresh = po.indexOf('revalidatePath("/account", "layout")');
+  assert.ok(write > 0 && refresh > write && refresh < po.indexOf("await readPoOutcome("));
 });

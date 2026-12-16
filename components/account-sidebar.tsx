@@ -9,6 +9,7 @@ import {
   FileCheck2,
   LayoutDashboard,
   LogOut,
+  PackageCheck,
   PackageSearch,
   Repeat2,
   RotateCcw,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import { logoutAction, selectCompanyAction } from "@/app/actions";
 
-export type AccountSection = "overview" | "orders" | "approvals" | "po-numbers" | "repeat-orders" | "credit-orders" | "returns";
+export type AccountSection = "overview" | "ready" | "orders" | "approvals" | "po-numbers" | "repeat-orders" | "credit-orders" | "returns";
 
 type SidebarCompany = {
   company_id: number;
@@ -30,6 +31,8 @@ type AccountSidebarProps = {
   name: string;
   email: string;
   companies: SidebarCompany[];
+  showReady?: boolean;
+  readyBadge?: React.ReactNode;
   showApprovals?: boolean;
   showPoNumbers?: boolean;
   approvalCount?: number;
@@ -54,6 +57,7 @@ function currentSection(pathname: string, scope: string | null, from: string | n
   if (pathname.startsWith("/account/repeat-orders")) return "repeat-orders";
   if (pathname.startsWith("/account/returns")) return "returns";
   if (pathname.startsWith("/account/credit-orders")) {
+    if (pathname === "/account/credit-orders/ready" || from === "ready") return "ready";
     if (scope?.toUpperCase() === "APPROVAL" || from === "approvals") return "approvals";
     if (scope?.toUpperCase() === "PO" || from === "po") return "po-numbers";
     return "credit-orders";
@@ -69,6 +73,7 @@ function SidebarLink({
   active,
   count,
   countLabel,
+  badge,
   recentToday = false,
   countKind = "approval",
 }: {
@@ -79,6 +84,7 @@ function SidebarLink({
   active: AccountSection;
   count?: number;
   countLabel?: string;
+  badge?: React.ReactNode;
   recentToday?: boolean;
   countKind?: "approval" | "po";
 }) {
@@ -92,6 +98,7 @@ function SidebarLink({
   >
     <Icon size={18} aria-hidden="true"/>
     <span className="account-sidebar-link-label">{label}</span>
+    {badge}
     {pending > 0 ? <span
       className={`account-sidebar-alert-count account-sidebar-alert-count-${countKind}`}
       aria-label={`${pending} ${countLabel || "items waiting"}`}
@@ -108,6 +115,8 @@ export function AccountSidebar({
   name,
   email,
   companies,
+  showReady = false,
+  readyBadge,
   showApprovals = false,
   showPoNumbers = false,
   approvalCount = 0,
@@ -159,6 +168,15 @@ export function AccountSidebar({
         count={poCount}
         countLabel="approved orders awaiting PO numbers"
         countKind="po"
+      /> : null}
+
+      {showReady ? <SidebarLink
+        section="ready"
+        href="/account/credit-orders/ready"
+        label="Ready to place"
+        Icon={PackageCheck}
+        active={active}
+        badge={readyBadge}
       /> : null}
 
       {operationalLinks.slice(1).map(({ section, href, label, Icon }) => <SidebarLink
