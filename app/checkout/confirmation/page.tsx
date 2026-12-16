@@ -41,13 +41,16 @@ export default async function ConfirmationPage({
   } else if (isCredit && orderPlaced) {
     heading = "Order placed";
     explanation = "Your order has been placed successfully and is now being processed.";
+  } else if (isCredit && result.status === "approved") {
+    heading = "Approved, awaiting placement";
+    explanation = "Open the credit order to check who can place it. A sales order has yet to be confirmed.";
   } else if (isCredit) {
     heading = "Order submitted";
     explanation = "Your order has been submitted. Its current status is shown below.";
   }
 
-  const success = hasResult && (!approvalRequired || orderPlaced);
-  const ResultIcon = approvalRequired && !orderPlaced ? Clock3 : CircleCheckBig;
+  const success = isNativeOrder || (isCredit && orderPlaced);
+  const ResultIcon = success ? CircleCheckBig : Clock3;
 
   return <>
     <SiteHeader customerName={customerName} companyName={selectedCompany?.name}/>
@@ -58,7 +61,7 @@ export default async function ConfirmationPage({
         </div>
 
         <div className="checkout-confirmation-copy">
-          <p className="eyebrow">{hasResult ? "Checkout complete" : "Checkout"}</p>
+          <p className="eyebrow">{success ? "Checkout complete" : "Checkout"}</p>
           <h1>{heading}</h1>
           <p>{explanation}</p>
         </div>
@@ -72,7 +75,7 @@ export default async function ConfirmationPage({
 
         <div className="checkout-confirmation-actions">
           {!delegated && isCredit && result.credit ? <Link className="button" href={`/account/credit-orders/${encodeURIComponent(result.credit)}`}>
-            <span>View order status</span>
+            <span>{result.status === "approved" && !orderPlaced ? "Review credit order" : "View order status"}</span>
             <ArrowRight size={17} aria-hidden="true"/>
           </Link> : null}
           {!delegated && result.order ? <Link className="button" href="/account/orders">

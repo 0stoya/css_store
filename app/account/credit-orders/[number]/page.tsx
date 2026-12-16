@@ -71,7 +71,8 @@ export default async function CreditOrderPage({
     messages.error,
   );
   const currentUser = data.css_company_context.selected_company_user_id;
-  const canPlace = order.actions.can_place_order && !order.actions.requires_payment_details;
+  const company = data.css_company_context.companies.find(entry => entry.company_id === order.company_id);
+  const canPlace = !order.order_id && !order.order_number && order.actions.can_place_order && !order.actions.requires_payment_details;
   const missingPoCandidate = order.actions.can_enter_po_number;
   // The clerk's only task is to record the official PO reference, not make
   // another purchasing decision. Keep the normal decision UI for approvers.
@@ -92,6 +93,11 @@ export default async function CreditOrderPage({
   const backLabel = fromApprovals ? "Back to approvals" : fromPoQueue ? "Back to PO queue" : "Back to credit orders";
   const approvalContext = fromApprovals ? <input type="hidden" name="from" value="approvals"/>
     : fromPoQueue ? <input type="hidden" name="from" value="po"/> : null;
+
+  const decisionContext = <>
+    <input type="hidden" name="company" value={order.company_id}/>
+    <input type="hidden" name="actor" value={currentUser ?? ""}/>
+  </>;
 
   const comments = <section className={`card ${styles.timelineCard}`}>
     <header className={styles.sectionHeading}>
@@ -156,7 +162,7 @@ export default async function CreditOrderPage({
     </div> : null}
   </section>;
 
-  const actions = hasActions ? <aside className={`card ${styles.actionCard} ${poClerkView ? styles.poClerkActionCard : ""}`}>
+  const actions = hasActions ? <aside id="order-actions" className={`card ${styles.actionCard} ${poClerkView ? styles.poClerkActionCard : ""}`}>
     <header className={styles.sectionHeading}>
       <span className={styles.sectionIcon}>{poClerkView ? <FileCheck2 size={19} aria-hidden="true"/> : <BadgeCheck size={19} aria-hidden="true"/>}</span>
       <div>
@@ -172,6 +178,7 @@ export default async function CreditOrderPage({
       {order.actions.can_approve ? <form action={creditOrderLifecycleAction} className={styles.actionForm}>
         <input type="hidden" name="number" value={order.number}/>
         <input type="hidden" name="action" value="approve"/>
+        {decisionContext}
         {approvalContext}
         <strong>Approve credit order</strong>
         <p className="muted small">If your company needs a PO number, it can be entered by an authorised user once the required approvals are complete.</p>
@@ -224,8 +231,10 @@ export default async function CreditOrderPage({
       {canPlace ? <form action={creditOrderLifecycleAction} className={styles.actionForm}>
         <input type="hidden" name="number" value={order.number}/>
         <input type="hidden" name="action" value="place"/>
+        {decisionContext}
         {approvalContext}
-        <strong>Create sales order</strong>
+        <strong>Place order for {orderTotal}</strong>
+        <p className="muted small">This creates a sales order for {company?.name || "the selected company"}.</p>
         {order.actions.can_add_comment ? <textarea name="comment" placeholder="Optional placement comment"/> : null}
         <button className="button" type="submit">Place order</button>
       </form> : null}
@@ -240,6 +249,12 @@ export default async function CreditOrderPage({
       </div>
       <Link className="button secondary" href={backHref}><ArrowLeft size={16} aria-hidden="true"/>{backLabel}</Link>
     </header>
+
+    {canPlace || order.actions.can_approve ? <div className="notice">
+      <strong>{company?.name || "Current company"} · {orderTotal}</strong>
+      <p>{canPlace ? "This credit order is approved. A sales order has yet to be created." : "Review the items and delivery details before approving this purchase."}</p>
+      <a className="button secondary" href="#order-actions">{canPlace ? "Review placement" : "Review approval"}</a>
+    </div> : null}
 
     {messages.error && !staleConversionError ? <p className="error" role="alert">{messages.error}</p> : null}
     {staleConversionError ? <p className="success" role="status">Sales order {order.order_number || ""} created.</p> : null}

@@ -128,6 +128,7 @@ export async function completeCheckoutAction(formData: FormData) {
   const poWasRequested = formData.get("po_requested") === "1";
   const purchaseOrderNumber = String(formData.get("purchase_order_number") || "").trim();
   let creditFlow = false;
+  let submissionAttempted = false;
 
   try {
     const [initial, ordering] = await Promise.all([
@@ -186,6 +187,7 @@ export async function completeCheckoutAction(formData: FormData) {
 
     await checkCompanyDeliveryAtPayment(token, current, "final", normalisedBook);
     if (current.css_ordering_capabilities.can_submit_credit_order) {
+      submissionAttempted = true;
       const result = await submitCreditOrder(token, cart.id);
       go(confirmationUrl({
         kind: "credit",
@@ -212,6 +214,10 @@ export async function completeCheckoutAction(formData: FormData) {
       poWasRequested
       || (error instanceof MagentoGraphQLError && /^PO Number is required\.?$/i.test(error.message.trim()))
     );
-    paymentRedirect(go, "error", message(error), poRequired);
+    const reason = message(error);
+    const checkHistory = submissionAttempted && !/^PO Number is required/i.test(reason);
+    paymentRedirect(go, "error", checkHistory
+      ? reason + " Check your credit orders before submitting again."
+      : reason, poRequired);
   }
 }

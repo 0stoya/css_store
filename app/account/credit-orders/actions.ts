@@ -58,7 +58,15 @@ export async function creditOrderLifecycleAction(formData: FormData) {
   let approvalFollowup: string | null = null;
   let lifecycleMutationAttempted = false;
   try {
-    const current = (await getCreditOrder(token, number)).css_credit_order;
+    const { css_credit_order: current, css_company_context: context } = await getCreditOrder(token, number);
+    if (action === "approve" || action === "place") {
+      if (!context.selected_company_user_id || context.selected_company_id !== current.company_id
+        || formData.get("company") !== String(current.company_id)
+        || formData.get("actor") !== String(context.selected_company_user_id)) {
+        throw new Error("Your company or account has changed. Open this order again under the correct company.");
+      }
+      if (current.order_id || current.order_number) throw new Error("This purchase already has a sales order.");
+    }
     const allowed = action === "approve"
       ? current.actions.can_approve
       : action === "reject"
@@ -81,8 +89,14 @@ export async function creditOrderLifecycleAction(formData: FormData) {
     );
     // A successful approval is not necessarily final in Fluid's multi-stage
     // hierarchy. PO completion is deliberately a separate authorised step.
-    if (action === "approve") {
-      if (result.status === "approval_required" || result.status === "pending") {
+    if (result.order_id || result.order_number) {
+      approvalFollowup = result.order_number ? "Sales order " + result.order_number + " created." : "Sales order created.";
+    } else if (action === "place") {
+      throw new Error("Placement is unconfirmed. Check order history before trying again.");
+    } else if (action === "approve") {
+      if (result.status === "approved" && result.actions.can_place_order && !result.actions.requires_payment_details) {
+        approvalFollowup = "Approved. Select Place order below to create the sales order.";
+      } else if (result.status === "approval_required" || result.status === "pending") {
         approvalFollowup = "Approval recorded. This order is waiting for another approval.";
       } else if (result.status === "approved" && !result.actions.can_place_order
         && !result.actions.requires_payment_details) {
@@ -97,13 +111,13 @@ export async function creditOrderLifecycleAction(formData: FormData) {
   }
   if (lifecycleMutationAttempted) revalidatePath("/account", "layout");
 
-  const label = action === "approve"
-    ? approvalFollowup || "Approval recorded."
+  const label = approvalFollowup || (action === "approve"
+    ? "Approval recorded."
     : action === "reject"
       ? "Credit order rejected."
       : action === "cancel"
         ? "Credit order cancelled."
-        : "Order created.";
+        : "Placement requested.");
   detailRedirect(number, "notice", label, from);
 }
 
