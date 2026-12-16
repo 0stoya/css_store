@@ -1,6 +1,6 @@
 import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
-import type { CartSnapshot } from "@/lib/magento/cart";
-import { magentoGraphQL } from "@/lib/magento/client";
+import type { CartItemSnapshot, CartSnapshot } from "@/lib/magento/cart";
+import { getBasketPageItemFailure, magentoGraphQL } from "@/lib/magento/client";
 import { getActiveEmployees, type EmployeeOrdering } from "@/lib/magento/employee";
 
 export type BasketPageCart = Pick<
@@ -27,8 +27,11 @@ type BasketPageQuery = {
   customerCart: NativeCart<BasketPageCart>;
 };
 
-const BASKET_PAGE = /* GraphQL */ `
-  query StoreBasketPage {
+// The fallback is a fresh, strict read of all cart lines and their actual
+// prices, employee/control data. It never selects the failing resolver.
+function basketPageQuery(recovery: boolean) {
+  return /* GraphQL */ `
+  query ${recovery ? "StoreBasketPageRecovery" : "StoreBasketPage"} {
     customer {
       firstname
       lastname
@@ -49,6 +52,7 @@ const BASKET_PAGE = /* GraphQL */ `
       total_quantity
       items {
         uid
+        __typename
         quantity
         product {
           allowance_product_id: id
@@ -73,7 +77,7 @@ const BASKET_PAGE = /* GraphQL */ `
           row_total { value currency }
         }
         ... on ConfigurableCartItem {
-          configured_variant { sku name }
+          ${recovery ? "" : "configured_variant { sku name }"}
           configurable_options { option_label value_label }
         }
         css_kit {
@@ -117,8 +121,138 @@ const BASKET_PAGE = /* GraphQL */ `
     }
   }
 `;
+}
+const BASKET_PAGE = basketPageQuery(false);
+const BASKET_PAGE_RECOVERY = basketPageQuery(true);
+
+// Last-resort view for internal errors on other individual item fields.
+// Deliberately omit prices, eligibility and employee fields: a missing
+// financial/control value must not be misrepresented as zero or allowed.
+const BASKET_RECOVERY_BASIC = /* GraphQL */ `
+  query StoreBasketPageRecoveryBasic {
+    customer { firstname lastname }
+    css_company_context { companies { company_id name selected } }
+    customerCart {
+      id
+      total_quantity
+      items {
+        uid
+        quantity
+        product { sku name }
+        ... on ConfigurableCartItem {
+          configurable_options { option_label value_label }
+        }
+      }
+    }
+  }
+`;
+type RecoveryBasicItem = Pick<CartItemSnapshot, "uid" | "quantity" | "configurable_options"> & {
+  product: Pick<CartItemSnapshot["product"], "sku" | "name">;
+};
+type RecoveryBasicCart = {
+  id: string;
+  total_quantity: number;
+  itemsV2: { items: RecoveryBasicItem[] };
+};
+type RecoveryBasicQuery = Pick<BasketPageQuery, "customer" | "css_company_context"> & {
+  customerCart: NativeCart<RecoveryBasicCart>;
+};
+export type BasketBasicRecoveryContext = {
+  recoveryOnly: true;
+  customerName: string;
+  selectedCompany: { company_id: number; name: string | null } | null;
+  cart: RecoveryBasicCart;
+};
+
+async function getBasketBasicRecovery(token: string): Promise<BasketBasicRecoveryContext> {
+  const data = await magentoGraphQL<RecoveryBasicQuery>(BASKET_RECOVERY_BASIC, {}, token);
+  const selected = data.css_company_context.companies.find(company => company.selected);
+  const cart = normalizeNativeCart(data.customerCart);
+  // Do not render incomplete positions as real line identities.
+  if (!Number.isFinite(cart.total_quantity) || cart.itemsV2.items.some(item =>
+    typeof item.product?.sku !== "string" || !item.product.sku.trim()
+    || typeof item.product.name !== "string" || !Number.isFinite(item.quantity) || item.quantity <= 0
+  )) throw new Error("Magento returned incomplete basket recovery data. Review the basket before retrying.");
+  return {
+    recoveryOnly: true,
+    customerName: `${data.customer.firstname} ${data.customer.lastname}`.trim(),
+    selectedCompany: selected ? { company_id: selected.company_id, name: selected.name } : null,
+    cart,
+  };
+}
+
+type BasketWireItem = CartItemSnapshot & { __typename?: string };
+type BasketRecovery = { unverifiedItemUids: string[] };
+
+function sameOptions(left: BasketWireItem, right: BasketWireItem) {
+  const a = left.configurable_options;
+  const b = right.configurable_options;
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length
+    && a.every((option, index) => typeof option?.option_label === "string"
+      && typeof option?.value_label === "string"
+      && option.option_label === b[index]?.option_label
+      && option.value_label === b[index]?.value_label);
+}
+
+// A GraphQL non-null error can null out one complete cart item. Do not
+// correlate the two reads by array position: the cart may have changed.
+// Only carry forward presentation metadata for the same UID, parent SKU,
+// quantity and selected options. Never use it as checkout/assignment evidence.
+function recoverBasketVariants(
+  fresh: BasketPageQuery,
+  partialData: unknown,
+  failedIndexes: number[],
+): BasketRecovery {
+  const partial = partialData as Partial<BasketPageQuery> | null;
+  const current = normalizeNativeCart(fresh.customerCart);
+  const priorCart = partial?.customerCart;
+  const priorCompanies = partial?.css_company_context?.companies;
+  const currentCompanies = fresh.css_company_context.companies;
+  const sameContext = priorCart?.id === current.id && Array.isArray(priorCompanies)
+    && Array.isArray(currentCompanies)
+    && priorCompanies.find(company => company?.selected)?.company_id
+      === currentCompanies.find(company => company?.selected)?.company_id;
+
+  const candidates = new Map<string, BasketWireItem>();
+  const duplicates = new Set<string>();
+  const failed = new Set(failedIndexes);
+  if (sameContext && Array.isArray(priorCart?.items)) {
+    priorCart.items.forEach((row, index) => {
+      if (!row || typeof row.uid !== "string" || !row.uid) return;
+      if (candidates.has(row.uid)) duplicates.add(row.uid);
+      candidates.set(row.uid, failed.has(index) ? { ...row, configured_variant: null } : row);
+    });
+  }
+
+  const unverifiedItemUids: string[] = [];
+  for (const item of fresh.customerCart.items as BasketWireItem[]) {
+    if (item.__typename !== "ConfigurableCartItem") {
+      // Magento explicitly identifies the item type on the fresh read.
+      // Missing type evidence is not treated as a Simple SKU.
+      if (typeof item.__typename !== "string" || !item.__typename) unverifiedItemUids.push(item.uid);
+      continue;
+    }
+    // The recovery query does not request a variant. Never trust an
+    // unexpected field returned on the recovery wire.
+    item.configured_variant = null;
+    const prior = candidates.get(item.uid);
+    const variant = prior?.configured_variant;
+    if (!prior || duplicates.has(item.uid) || prior.__typename !== item.__typename
+        || prior.product?.sku !== item.product?.sku || prior.quantity !== item.quantity
+        || !sameOptions(prior, item) || typeof variant?.sku !== "string" || !variant.sku.trim()
+        || typeof variant.name !== "string") {
+      unverifiedItemUids.push(item.uid);
+      continue;
+    }
+    item.configured_variant = variant;
+  }
+  // Recovery is presentation-only, even if a concurrent change removed the
+  // offending line. A completely successful new basket read is required.
+  return { unverifiedItemUids };
+}
 
 export type BasketPageContext = {
+  recoveryOnly?: false;
   customerName: string;
   selectedCompany: {
     company_id: number;
@@ -126,10 +260,26 @@ export type BasketPageContext = {
   } | null;
   cart: BasketPageCart;
   ordering: EmployeeOrdering;
+  recovery?: BasketRecovery;
 };
 
-export async function getBasketPageContext(token: string): Promise<BasketPageContext> {
-  const data = await magentoGraphQL<BasketPageQuery>(BASKET_PAGE, {}, token);
+export async function getBasketPageContext(token: string): Promise<BasketPageContext | BasketBasicRecoveryContext> {
+  let data: BasketPageQuery;
+  let recovery: BasketRecovery | undefined;
+  try {
+    data = await magentoGraphQL<BasketPageQuery>(BASKET_PAGE, {}, token);
+  } catch (error) {
+    const failure = getBasketPageItemFailure(error);
+    if (!failure) throw error;
+    if (!failure.variantOnly) return getBasketBasicRecovery(token);
+    try {
+      data = await magentoGraphQL<BasketPageQuery>(BASKET_PAGE_RECOVERY, {}, token);
+    } catch (recoveryError) {
+      if (!getBasketPageItemFailure(recoveryError)) throw recoveryError;
+      return getBasketBasicRecovery(token);
+    }
+    recovery = recoverBasketVariants(data, failure.partialData, failure.failedIndexes);
+  }
   const configuration = data.css_company_employee_configuration;
 
   const ordering: EmployeeOrdering = {
@@ -149,5 +299,6 @@ export async function getBasketPageContext(token: string): Promise<BasketPageCon
       : null,
     cart: normalizeNativeCart(data.customerCart),
     ordering,
+    ...(recovery ? { recovery } : {}),
   };
 }

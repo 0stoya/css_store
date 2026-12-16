@@ -16,6 +16,29 @@ export class MagentoGraphQLError extends Error {
   }
 }
 
+// Keep partial data private to the basket recovery read. Never attach customer
+// data to the thrown error (Next may log the error object), or relax the strict
+// behaviour used by checkout, permissions, or mutations.
+type BasketPageItemFailure = {
+  partialData: unknown;
+  failedIndexes: number[];
+  variantOnly: boolean;
+};
+const basketPageItemFailures = new WeakMap<MagentoGraphQLError, BasketPageItemFailure>();
+
+export function getBasketPageItemFailure(error: unknown) {
+  return error instanceof MagentoGraphQLError ? basketPageItemFailures.get(error) : undefined;
+}
+
+function basketItemFailureIndex(error: GraphQLErrorItem): number | null {
+  const path = error.path;
+  const category = error.extensions?.category;
+  if (category && !["internal", "graphql-no-such-entity", "graphql-serialization"].includes(category)) return null;
+  if (!Array.isArray(path) || path.length < 3 || path[0] !== "customerCart"
+      || path[1] !== "items" || !Number.isInteger(path[2]) || path[2] < 0) return null;
+  return path[2];
+}
+
 function graphQLOperationName(query: string) {
   return query.match(/\b(?:query|mutation)\s+([A-Za-z0-9_]+)/)?.[1] || "AnonymousGraphQL";
 }
@@ -24,13 +47,14 @@ function graphQLOperationName(query: string) {
 // response payloads, credentials, IDs or untrusted extension values in logs.
 const CART_DIAGNOSTIC_OPERATIONS = new Set([
   "StoreCustomerCartSummary", "StoreCustomerCartWriteContext", "StoreCustomerCart",
+  "StoreBasketPage", "StoreBasketPageRecovery", "StoreBasketPageRecoveryBasic", "StoreRemoveCartItem", "StoreUpdateCartItem",
   "StoreEmployeeConfiguration", "StoreActiveEmployees", "StoreBuyableEmployees",
   "StoreAddProducts", "StoreAddGroupedConfigurable", "StoreAddNativeGrouped",
   "StoreAssignCartEmployee", "StoreAssignCartItemEmployee",
 ]);
 const CART_DIAGNOSTIC_FIELDS = new Set([
   "customerCart", "id", "total_quantity", "itemsV2", "items", "uid",
-  "quantity", "product", "sku", "name", "configured_variant", "css_employee",
+  "quantity", "product", "sku", "name", "configured_variant", "configurable_options", "css_employee",
   "employee_id", "employee_name", "employee_code", "company_id", "active",
   "full_name", "department", "purchase_control_role_id",
   "css_company_employee_configuration", "css_company_employees",
@@ -38,7 +62,7 @@ const CART_DIAGNOSTIC_FIELDS = new Set([
   "page_info", "current_page", "total_pages", "total_count",
   "prices", "css_kit", "css_purchase_eligibility", "css_company_credit",
   "css_company_discount", "css_stock_info", "css_purchase_constraints",
-  "addProductsToCart", "cssAddGroupedConfigurableProductsToCart",
+  "addProductsToCart", "removeItemFromCart", "updateCartItems", "cssAddGroupedConfigurableProductsToCart",
   "cssAddNativeGroupedProductsToCart", "cssAssignCartEmployee",
   "cssAssignCartItemEmployee", "cart", "user_errors", "purchase_decision",
 ]);
@@ -176,7 +200,16 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
 
   if (firstError) {
     logGraphQLTiming(operation, startedAt, "graphql-error", response.status);
-    throw new MagentoGraphQLError(firstError.message || "Magento GraphQL request failed.", firstError.extensions?.category, response.status);
+    const error = new MagentoGraphQLError(firstError.message || "Magento GraphQL request failed.", firstError.extensions?.category, response.status);
+    if ((operation === "StoreBasketPage" || operation === "StoreBasketPageRecovery")
+        && token && response.status === 200 && body?.errors?.length) {
+      const indexes = body.errors.map(basketItemFailureIndex);
+      if (indexes.every((index): index is number => index !== null)) {
+        const variantOnly = body.errors.every(entry => Array.isArray(entry.path) && entry.path[3] === "configured_variant");
+        basketPageItemFailures.set(error, { partialData: body.data, failedIndexes: indexes, variantOnly });
+      }
+    }
+    throw error;
   }
   if (!body?.data) {
     logGraphQLTiming(operation, startedAt, "no-data", response.status);
