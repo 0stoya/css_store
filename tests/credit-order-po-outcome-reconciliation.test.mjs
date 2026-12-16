@@ -14,12 +14,14 @@ function form() {
   return data;
 }
 
-function fixture({ mutation, readback } = {}) {
+function fixture({ mutation, readback, fresh, placement, final, token = "customer-token" } = {}) {
+  const placements = [];
   const paths = [];
   let reads = 0;
-  const initial = { css_credit_order: {
+  const initial = { css_company_context: { selected_company_id: 10, selected_company_user_id: 22 }, css_credit_order: {
+    creator_company_user_id: 22, payment_method: "companycredit", grand_total: 20.04,
     number: "000000012", credit_order_id: 12, company_id: 10,
-    actions: { can_enter_po_number: true },
+    actions: { can_view: true, can_enter_po_number: true },
     status: "approved",
     order_id: null,
     order_number: null,
@@ -37,12 +39,13 @@ function fixture({ mutation, readback } = {}) {
     },
     "@/lib/magento/credit-orders": {
       getCreditOrder: async () => {
-        const result = ++reads === 1 ? initial : readback;
+        const result = ++reads === 1 ? initial : fresh ?? readback;
         if (result instanceof Error) throw result;
         return result;
       },
       readPoOutcome: async () => {
         reads++;
+        if (placements.length) return final;
         if (readback instanceof Error) throw readback;
         if (!readback) return null;
         return { ...initial.css_credit_order, ...readback.css_credit_order };
@@ -52,11 +55,15 @@ function fixture({ mutation, readback } = {}) {
         return { ...initial.css_credit_order, ...mutation };
       },
       addCreditOrderComment: async () => {},
-      performCreditOrderAction: async () => {},
+      performCreditOrderAction: async (...args) => {
+        placements.push(args);
+        if (placement instanceof Error) throw placement;
+        return placement;
+      },
     },
-    "@/lib/session": { requireCustomerToken: async () => "customer-token" },
+    "@/lib/session": { requireCustomerToken: async () => token },
   });
-  return { actions, paths, reads: () => reads };
+  return { actions, placements, paths, reads: () => reads };
 }
 
 async function redirectTarget(promise) {
@@ -180,5 +187,69 @@ test("conflicting PO or order identity stays unconfirmed", async () => {
       readback: { css_credit_order: { po_reference: { reference: "PO-012" }, ...fields } } });
     const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
     assert.match(url.searchParams.get("error"), /unconfirmed/);
+  }
+});
+
+const approved = {
+  creator_company_user_id: 22, payment_method: "companycredit",
+  credit_order_id: 12, company_id: 10, number: "000000012", status: "approved", grand_total: 20.04,
+  order_id: null, order_number: null, po_reference: { reference: "PO-012" },
+  actions: { can_view: true, can_place_order: true, requires_payment_details: false, can_enter_po_number: false },
+};
+const sale = { ...approved, status: "order_placed", order_id: 159, order_number: "000000161" };
+const request = {
+  mutation: approved,
+  readback: { css_credit_order: approved },
+  fresh: { css_company_context: { selected_company_id: 10, selected_company_user_id: 22 }, css_credit_order: approved },
+  placement: sale,
+};
+
+test("an authorised PO writer automatically places once after verified save", async () => {
+  const { actions, placements } = fixture(request);
+  const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+  assert.deepEqual(placements, [["customer-token", "place", "000000012"]]);
+  assert.match(url.searchParams.get("notice"), /Sales order 000000161 created/);
+});
+
+test("never automatically replay an ambiguous PO write, a linked sale or a changed context", async () => {
+  const changed = fields => ({ fresh: { ...request.fresh, css_credit_order: { ...approved, ...fields } } });
+  for (const override of [
+    { mutation: new Error("timeout") }, { mutation: sale }, { readback: { css_credit_order: sale } },
+    { token: "cssimp1_support" }, { readback: { css_credit_order: { po_reference: { reference: "other" } } } },
+    { fresh: { ...request.fresh, css_company_context: { selected_company_id: 10, selected_company_user_id: 23 } } },
+    changed({ order_id: 159 }), changed({ order_number: "000000161" }), changed({ grand_total: 21 }),
+    changed({ company_id: 11 }), changed({ status: "pending" }), changed({ credit_order_id: 13 }),
+    ...["can_place_order", "can_view", "can_enter_po_number", "requires_payment_details"].map(key =>
+      changed({ actions: { ...approved.actions, [key]: !approved.actions[key] } })),
+  ]) {
+    const { actions, placements } = fixture({ ...request, ...override });
+    await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+    assert.equal(placements.length, 0);
+  }
+});
+
+test("a lost placement response is reconciled by readback without another write", async () => {
+  for (const final of [sale, approved]) {
+    const { actions, placements } = fixture({ ...request, placement: new Error("timeout"), final });
+    const url = await redirectTarget(actions.setCreditOrderPurchaseOrderNumberAction(form()));
+    assert.equal(placements.length, 1);
+    assert.match(url.searchParams.get("notice"), final === sale ? /000000161/ : /not yet confirmed/);
+  }
+});
+
+test("buyer watch waits for a PO, then uses only the authenticated creator's permission", async () => {
+  const expected = { buyer: 22, company: 10, number: approved.number, total: 20.04, id: 12 };
+  for (const [override, input, result] of [
+    [{}, expected, "placed"],
+    [{ readback: { css_credit_order: { po_reference: { reference: null } } } }, expected, "waiting"],
+    [{ token: "cssimp1_support" }, expected, "stop"],
+    [{}, { ...expected, buyer: 99 }, "stop"],
+    [{}, { ...expected, total: 30 }, "stop"],
+    [{ fresh: { ...request.fresh, css_credit_order: { ...approved, creator_company_user_id: 99 } } }, expected, "stop"],
+    [{ fresh: { ...request.fresh, css_credit_order: { ...approved, actions: { ...approved.actions, can_place_order: false } } } }, expected, "stop"],
+  ]) {
+    const { actions, placements } = fixture({ ...request, ...override });
+    assert.equal(await actions.checkBuyerPlacement(input), result);
+    assert.equal(placements.length, result === "placed" ? 1 : 0);
   }
 });

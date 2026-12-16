@@ -1,3 +1,4 @@
+import BuyerPlacement from "../BuyerPlacement";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -81,7 +82,10 @@ export default async function CreditOrderPage({
     && !order.actions.can_reject
     && !order.actions.can_cancel
     && !canPlace;
-  const hasActions = order.actions.can_approve
+  const canWait = currentUser && order.creator_company_user_id === currentUser
+    && !token.startsWith("cssimp1_") && order.status === "approved" && order.payment_method === "companycredit"
+    && !order.order_id && !order.order_number && poInfo.reference?.mode === "REQUIRED" && !poInfo.reference.reference;
+  const hasActions = canWait || order.actions.can_approve
     || order.actions.can_reject
     || order.actions.can_cancel
     || missingPoCandidate
@@ -176,6 +180,9 @@ export default async function CreditOrderPage({
       <span className={styles.poApprovedLabel}><BadgeCheck size={15} aria-hidden="true"/> Purchase approved</span>
     </div> : null}
     <div className={styles.actionStack}>
+      {canWait ? <BuyerPlacement expected={{ number: order.number, company: order.company_id,
+        id: order.credit_order_id, buyer: order.creator_company_user_id, total: order.grand_total }}
+        amount={orderTotal}/> : null}
       {order.actions.can_approve ? <form action={creditOrderLifecycleAction} className={styles.actionForm}>
         <input type="hidden" name="number" value={order.number}/>
         <input type="hidden" name="action" value="approve"/>
@@ -209,7 +216,7 @@ export default async function CreditOrderPage({
         <input type="hidden" name="number" value={order.number}/>
         {approvalContext}
         <strong>Enter official PO number</strong>
-        <p className="muted small">Use the number issued by your company&apos;s purchasing system for the approved amount. Saving it may immediately create the Magento sales order.</p>
+        <p className="muted small">Use the number issued by your company&apos;s purchasing system for the approved amount. Saving it can create a sales order immediately. If placement is still needed, an authorised buyer can finish in Ready to place.</p>
         <label className="field">
           <span>Customer PO number</span>
           <input

@@ -144,6 +144,62 @@ export async function addCreditOrderCommentAction(formData: FormData) {
   detailRedirect(number, "notice", "Comment added.", from);
 }
 
+type PoOrder = Awaited<ReturnType<typeof getCreditOrder>>["css_credit_order"];
+
+function approvedWithoutSale(order: Pick<PoOrder, "status" | "order_id" | "order_number">) {
+  return order.status === "approved" && order.order_id === null && order.order_number === null;
+}
+
+function sameOrder(expected: PoOrder, actual: Pick<PoOrder, "number" | "company_id" | "credit_order_id">) {
+  return actual.number === expected.number && actual.company_id === expected.company_id
+    && actual.credit_order_id === expected.credit_order_id;
+}
+
+// One new request only after a successful PO mutation and exact PO readback.
+// Use the same customer. Never turn an ambiguous write into an automatic retry.
+async function placeAfterPo(token: string, current: PoOrder, actor: number, reference: string) {
+  const { css_company_context: context, css_credit_order: fresh } = await getCreditOrder(token, current.number);
+  if (context.selected_company_id !== current.company_id || context.selected_company_user_id !== actor
+    || fresh.creator_company_user_id !== current.creator_company_user_id || fresh.payment_method !== current.payment_method
+    || !sameOrder(current, fresh) || fresh.grand_total !== current.grand_total) return null;
+  if (fresh.status === "order_placed" && (fresh.order_id ?? 0) > 0) return fresh;
+  if (!approvedWithoutSale(fresh) || fresh.actions.can_view !== true || fresh.actions.can_place_order !== true
+    || fresh.actions.requires_payment_details !== false || fresh.actions.can_enter_po_number !== false) return null;
+
+  try {
+    const result = await performCreditOrderAction(token, "place", current.number);
+    if (sameOrder(current, result) && result.status === "order_placed" && (result.order_id ?? 0) > 0) return result;
+  } catch (error) {
+    unstable_rethrow(error);
+  } finally {
+    revalidatePath("/account", "layout");
+  }
+  // The sale may have committed even when the placement response was lost.
+  const final = await readPoOutcome(token, current.number);
+  return final && sameOrder(current, final) && final.po_reference?.reference === reference
+    && final.status === "order_placed" && (final.order_id ?? 0) > 0 ? final : null;
+}
+
+export async function checkBuyerPlacement(expected: {
+  number: string; company: number; id: number; buyer: number; total: number;
+}) {
+  const token = await requireCustomerToken();
+  if (token.startsWith("cssimp1_")) return "stop";
+  const { css_company_context: context, css_credit_order: order } = await getCreditOrder(token, expected.number);
+  if (!expected.buyer || context.selected_company_user_id !== expected.buyer
+    || context.selected_company_id !== expected.company || order.company_id !== expected.company
+    || order.creator_company_user_id !== expected.buyer || order.number !== expected.number
+    || order.credit_order_id !== expected.id || order.grand_total !== expected.total
+    || order.payment_method !== "companycredit" || !order.actions.can_view) return "stop";
+  if (order.status === "order_placed" && (order.order_id ?? 0) > 0) return "placed";
+  if (!approvedWithoutSale(order)) return "stop";
+  const saved = await readPoOutcome(token, order.number);
+  if (!saved || !sameOrder(order, saved) || !approvedWithoutSale(saved) || !saved.po_reference) return "stop";
+  const po = saved.po_reference.reference?.trim();
+  if (!po) return "waiting";
+  return await placeAfterPo(token, order, expected.buyer, po) ? "placed" : "stop";
+}
+
 export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData) {
   const token = await requireCustomerToken();
   const number = cleanNumber(formData.get("number"));
@@ -155,9 +211,14 @@ export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData
     detailRedirect(number, "error", "PO number must contain 1–16 letters, numbers or dashes.", from);
   }
 
-  let current: Awaited<ReturnType<typeof getCreditOrder>>["css_credit_order"];
+  let current: PoOrder;
+  let actor: number | null = null;
   try {
-    current = (await getCreditOrder(token, number)).css_credit_order;
+    const before = await getCreditOrder(token, number);
+    current = before.css_credit_order;
+    if (before.css_company_context?.selected_company_id === current.company_id) {
+      actor = before.css_company_context.selected_company_user_id;
+    }
     if (!current.actions.can_enter_po_number) {
       throw new Error("You cannot enter a PO number for this credit order. Check its approval status and your PO role.");
     }
@@ -165,14 +226,13 @@ export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData
     detailRedirect(number, "error", errorMessage(error), from);
   }
 
-  const matches = (order: Pick<typeof current, "number" | "company_id" | "credit_order_id">) =>
-    order.number === current.number && order.company_id === current.company_id
-      && order.credit_order_id === current.credit_order_id;
+  let confirmedUnplaced = false;
   let saved = false;
   let placed: { order_number: string | null } | null = null;
   try {
     const result = await setCreditOrderPurchaseOrderNumber(token, number, purchaseOrderNumber);
-    if (matches(result)) {
+    if (sameOrder(current, result)) {
+      confirmedUnplaced = approvedWithoutSale(result);
       saved = true;
       if (result.status === "order_placed" && (result.order_id ?? 0) > 0) placed = result;
     }
@@ -185,13 +245,17 @@ export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData
   if (!placed) {
     try {
       const order = await readPoOutcome(token, number);
-      if (order && matches(order)) {
+      if (order && sameOrder(current, order)) {
         const linked = order.status === "order_placed" && (order.order_id ?? 0) > 0;
         const legacy = !("po_reference" in order);
         saved = legacy
           ? saved || linked || Boolean(order.logs?.some(entry => entry.activity_type === "set_purchase_order_number"))
           : order.po_reference?.reference === purchaseOrderNumber;
         if (linked && saved) placed = order;
+        if (confirmedUnplaced && saved && !legacy && approvedWithoutSale(order) && approvedWithoutSale(current)
+          && actor && !token.startsWith("cssimp1_") && current.number === number) {
+          placed = await placeAfterPo(token, current, actor, purchaseOrderNumber);
+        }
       } else if (order) {
         saved = false;
       }
