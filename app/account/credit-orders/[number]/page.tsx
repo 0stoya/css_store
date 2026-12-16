@@ -15,6 +15,7 @@ import {
 import { canUseCreditOrderScope, getCreditOrderForDisplay } from "@/lib/magento/credit-orders";
 import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
 import { requireCustomerToken } from "@/lib/session";
+import { getCreditOrderPoReference } from "@/lib/magento/po-reference-policy";
 import {
   creditOrderActivityPresentation,
   creditOrderDelegatedSubmission,
@@ -54,6 +55,9 @@ export default async function CreditOrderPage({
     messages.from === "po" ? canUseCreditOrderScope(token, "PO") : Promise.resolve(false),
   ]);
   const order = data.css_credit_order;
+  const poInfo = await getCreditOrderPoReference(token, order.number, order.company_id, order.credit_order_id)
+    .then((reference) => ({ reference, error: false }))
+    .catch(() => ({ reference: null, error: true }));
   const delegatedSubmission = creditOrderDelegatedSubmission(order);
   const orderTotal = order.review?.totals
     ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
@@ -266,6 +270,12 @@ export default async function CreditOrderPage({
         <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>{delegatedSubmission ? "Buyer" : "Created by"}</dt><dd><CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></dd></div></div>
         {delegatedSubmission ? <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Submitted by</dt><dd>{delegatedSubmission.actorName}</dd></div></div> : null}
         <div><span className={styles.factIcon}><BadgeCheck size={17} aria-hidden="true"/></span><div><dt>Approvals</dt><dd>{order.approved_by.length}</dd></div></div>
+        {poInfo.reference ? <div><span className={styles.factIcon}><ReceiptText size={17} aria-hidden="true"/></span><div>
+          <dt>{poInfo.reference.mode === "AUTO" ? "System-generated PO reference" : "Customer PO number"}</dt>
+          <dd>{poInfo.reference.reference ?? (poInfo.reference.mode === "AUTO" ? "Not confirmed" : "Not supplied")}</dd>
+        </div></div> : poInfo.error ? <div><span className={styles.factIcon}><ReceiptText size={17} aria-hidden="true"/></span><div>
+          <dt>PO reference</dt><dd>Unable to verify</dd>
+        </div></div> : null}
         <div><span className={styles.factIcon}><CalendarClock size={17} aria-hidden="true"/></span><div><dt>Created</dt><dd>{formatCreditOrderDateTime(order.created_at)}</dd></div></div>
         <div><span className={styles.factIcon}><History size={17} aria-hidden="true"/></span><div><dt>Last updated</dt><dd>{formatCreditOrderDateTime(order.updated_at)}</dd></div></div>
       </dl>
