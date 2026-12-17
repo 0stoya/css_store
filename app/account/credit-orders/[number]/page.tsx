@@ -1,3 +1,5 @@
+import { ApprovalLimit } from "../approval-limit";
+import { getCurrentApprovalLimits } from "@/lib/magento/credit-order-limits";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -62,6 +64,7 @@ export default async function CreditOrderPage({
   const orderTotal = order.review?.totals
     ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
     : money(order.grand_total);
+  const limits = getCurrentApprovalLimits(token, data.css_company_context, [order]);
   const creatorLabels = getCreditOrderCreatorLabels(token, data, [order]);
   // URL error banners are historical responses, not authoritative order state.
   // A later queue conversion may have created a real sales order.
@@ -311,6 +314,8 @@ export default async function CreditOrderPage({
         </Link> : null}
       </div>
     </section>
+
+    <ApprovalLimit limits={limits} orderId={order.credit_order_id} detail/>
 
     <CreditOrderItems items={order.review?.items ?? order.items} review={order.review}/>
 
