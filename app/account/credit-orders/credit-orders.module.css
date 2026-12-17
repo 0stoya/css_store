@@ -921,3 +921,27 @@
 @media (max-width: 520px) {
   .reviewCard { padding: 15px; }
 }
+
+.limitBadge,
+.limitPanel {
+  color: #764300;
+  background: #fff6db;
+  border: 1px solid #f3d58c;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.limitBadge {
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.limitPanel {
+  display: grid;
+  gap: 4px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  font-size: 14px;
+}

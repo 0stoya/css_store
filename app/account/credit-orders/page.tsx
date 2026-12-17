@@ -1,3 +1,5 @@
+import { ApprovalLimit } from "./approval-limit";
+import { getCurrentApprovalLimits } from "@/lib/magento/credit-order-limits";
 import Link from "next/link";
 import { ArrowRight, CircleCheckBig, Clock3, FileText, UserRound, WalletCards } from "lucide-react";
 import { CataloguePagination } from "@/components/catalogue-pagination";
@@ -104,6 +106,7 @@ export default async function CreditOrdersPage({
   const creatorLabels = getCreditOrderCreatorLabels(token, data, result.items);
   const currentPage = result.page_info.current_page || page;
   const isApprovalQueue = activeScope === "APPROVAL";
+  const limits = isApprovalQueue ? getCurrentApprovalLimits(token, data.css_company_context, result.items) : null;
   const isPoQueue = activeScope === "PO";
 
   return <section className="account-workspace-content stack">
@@ -173,6 +176,7 @@ export default async function CreditOrdersPage({
             </div>
 
             {!isPoQueue && actions.length ? <div className={styles.actionBadges}>
+              {limits ? <ApprovalLimit limits={limits} orderId={order.credit_order_id}/> : null}
               {actions.map((action) => <span className={styles.softBadge} key={action}>{action}</span>)}
             </div> : null}
           </div>
