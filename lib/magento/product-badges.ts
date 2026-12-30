@@ -43,6 +43,7 @@ export async function getProductBadgeValues(
   token: string,
   skus: string[],
 ): Promise<Map<string, ProductBadgeValues>> {
+  if (process.env.CSS_STORE_PRODUCT_BADGES === "0") return new Map();
   const uniqueSkus = Array.from(new Set(skus.map((sku) => sku.trim()).filter(Boolean)));
   if (!uniqueSkus.length) return new Map();
 

@@ -136,3 +136,31 @@ test("successful and partial-failure credit transitions refresh live account bad
   const refresh = po.indexOf('revalidatePath("/account", "layout")');
   assert.ok(write > 0 && refresh > write && refresh < po.indexOf("await readPoOutcome("));
 });
+
+test("optional scope null is distinct from an authorised queue with zero orders", async () => {
+  const api = loadTypeScript(root, "lib/magento/credit-orders.ts", {
+    "@/lib/magento/client": {
+      MagentoGraphQLError,
+      magentoGraphQL: async (query, { scope }) => {
+        assert.match(query, /css_credit_orders: css_credit_orders_if_allowed\(/);
+        return { css_credit_orders: scope === "PO" ? { total_count: 0 } : null };
+      },
+    },
+  });
+  assert.equal(await api.getCreditOrderScopeCount("buyer", "PO"), 0);
+  assert.equal(await api.getCreditOrderScopeCount("buyer", "APPROVAL"), null);
+  assert.equal(await api.getCreditOrdersIfAllowed("buyer", "APPROVAL", 1), null);
+});
+
+test("legacy credit queue mode keeps the strict query on older Magento deployments", async (t) => {
+  const old = process.env.CSS_STORE_LEGACY_CREDIT_QUEUES;
+  t.after(() => {
+    if (old === undefined) delete process.env.CSS_STORE_LEGACY_CREDIT_QUEUES;
+    else process.env.CSS_STORE_LEGACY_CREDIT_QUEUES = old;
+  });
+  process.env.CSS_STORE_LEGACY_CREDIT_QUEUES = "1";
+  const { api, calls } = creditFixture(3);
+  assert.equal(await api.getCreditOrderScopeCount("buyer", "PO"), 3);
+  assert.match(calls[0].query, /css_credit_orders\(/);
+  assert.doesNotMatch(calls[0].query, /if_allowed/);
+});

@@ -7,13 +7,13 @@ type Candidate = Pick<CreditOrder, "credit_order_id" | "company_id" | "number" |
 
 type Result = {
   css_company_context: { selected_company_id: number; selected_company_user_id: number };
-  css_credit_orders: { items: Candidate[]; page_info: { total_pages: number; current_page: number } };
+  css_credit_orders: { items: Candidate[]; page_info: { total_pages: number; current_page: number } } | null;
 };
 
 const query = /* GraphQL */ `
   query StoreReadyToPlace($scope: CssCreditOrderScope!, $page: Int!) {
     css_company_context { selected_company_id selected_company_user_id }
-    css_credit_orders(scope: $scope, statuses: ["approved"], currentPage: $page, pageSize: 100) {
+    ${process.env.CSS_STORE_LEGACY_CREDIT_QUEUES === "1" ? "css_credit_orders" : "css_credit_orders: css_credit_orders_if_allowed"}(scope: $scope, statuses: ["approved"], currentPage: $page, pageSize: 100) {
       page_info { current_page total_pages }
       items {
         credit_order_id company_id number status order_id order_number grand_total created_at
@@ -46,9 +46,11 @@ export const getReadyToPlace = cache(async (token: string, company: number, acto
       }
       const { css_company_context: context, css_credit_orders: orders } = result;
       if (context.selected_company_id !== company || context.selected_company_user_id !== actor
-        || orders.items.some(order => order.company_id !== company)) {
+        || orders?.items.some(order => order.company_id !== company)) {
         throw new Error("Company changed while loading orders. Refresh your account.");
       }
+      // If access changes between pages, discard the whole scope.
+      if (orders === null) return null;
       const { current_page, total_pages } = orders.page_info;
       if (current_page !== page || !Number.isInteger(total_pages) || total_pages < 0) {
         throw new Error("Invalid credit order pagination.");
