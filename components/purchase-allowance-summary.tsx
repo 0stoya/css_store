@@ -1,10 +1,8 @@
-import { AllowanceInfo } from "@/components/allowance-info";
 import { CircleAlert, ShieldCheck } from "lucide-react";
 import { purchaseAllowanceView, type PurchaseAllowanceEligibility } from "@/lib/purchase-allowance";
 import styles from "./purchase-allowance-summary.module.css";
 
 type Props = {
-  details?: { scope: string | null };
   eligibility: PurchaseAllowanceEligibility | null | undefined;
   items: Array<{
     product: { allowance_product_id?: number | null; name: string };
@@ -14,8 +12,13 @@ type Props = {
 
 const quantity = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 });
 
-export function PurchaseAllowanceSummary({ eligibility, items, details }: Props) {
-  const view = purchaseAllowanceView(eligibility, items);
+export function PurchaseAllowanceSummary({ eligibility, items }: Props) {
+  return <ApprovalSummary view={purchaseAllowanceView(eligibility, items)} showRecords/>;
+}
+
+export function ApprovalSummary({ view, showRecords = false }: {
+  view: ReturnType<typeof purchaseAllowanceView>; showRecords?: boolean;
+}) {
   if (!view) return null;
   if (view.unavailable) return <section className={`card ${styles.panel}`} aria-label="Purchase approval">
     <div className={`${styles.notice} ${styles.unavailable}`}>
@@ -27,7 +30,8 @@ export function PurchaseAllowanceSummary({ eligibility, items, details }: Props)
     </div>
   </section>;
 
-  return <section className={`card ${styles.panel}`} aria-label="Buyer allowances and company approval">
+  if (!view.requiresApproval && !showRecords) return null;
+  return <section className={`card ${styles.panel}`} aria-label="Company approval">
     {view.requiresApproval ? <div className={styles.notice}>
       <ShieldCheck size={18} aria-hidden="true"/>
       <div>
@@ -35,13 +39,12 @@ export function PurchaseAllowanceSummary({ eligibility, items, details }: Props)
         <span>This basket will go through your company approval workflow before the order is placed.</span>
       </div>
     </div> : null}
-    {view.rows.length ? <details open={view.requiresApproval}>
+    {showRecords && view.rows.length ? <details open={view.requiresApproval}>
       <summary>Buyer allowance records</summary>
       <p className={styles.explanation}>These quantities belong to the company user ordering, not the selected Employee. Remaining quantities are before this basket. They are allowance records, not purchasing permission: other company approval rules may apply.</p>
       <ul className={styles.records}>
         {view.rows.map((row) => <li key={row.logical_product_id}>
-          <h3>{row.label}{details && <AllowanceInfo target={{ group: row.logical_product_id }}
-            employee={false} product={row.label} scope={details.scope}/>}</h3>
+          <h3>{row.label}</h3>
           <dl>
             <div><dt>Allowance</dt><dd>{quantity.format(row.allowed_quantity)}</dd></div>
             <div><dt>Previously purchased</dt><dd>{quantity.format(row.purchased_quantity)}</dd></div>

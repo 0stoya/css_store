@@ -1,4 +1,5 @@
-import { AllowanceInfo } from "@/components/allowance-info";
+import { BasketAllowance } from "@/components/basket-allowance";
+import { purchaseAllowanceView } from "@/lib/purchase-allowance";
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
@@ -6,7 +7,7 @@ import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from 
 import { EmployeePicker } from "@/components/employee-picker";
 import { BasketEditing, BasketCheckout, BasketQuantity, BasketWriteButton } from "./quantity";
 import { BasketReloadButton } from "./reload-button";
-import { PurchaseAllowanceSummary } from "@/components/purchase-allowance-summary";
+import { ApprovalSummary } from "@/components/purchase-allowance-summary";
 import { SiteHeader } from "@/components/site-header";
 import { getBasketPageContext } from "@/lib/magento/basket-page";
 import { basketImageNeedsFallback } from "@/lib/magento/cart-images";
@@ -80,6 +81,9 @@ export default async function BasketPage({
   const items = cart.itemsV2.items;
   const preview = basket.recovery || punchout || punchoutPrincipal || !items.length
     ? null : await previewLimit(token, ordering, { cartId: cart.id });
+  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, items);
+  const buyerLimits = new Map(!ordering.usesEmployee && preview
+    ? approval?.rows.map(row => [row.logical_product_id, row] as const) : []);
   const limits = new Map(preview?.limit?.lines.map(line => [line.uid, line]));
   const exceedsAllowance = preview?.limit?.lines.some(line => line.quantity > line.maximum);
   const unverifiedItems = new Set(basket.recovery?.unverifiedItemUids || []);
@@ -120,8 +124,7 @@ export default async function BasketPage({
       </section> : <BasketEditing key={JSON.stringify(items.map(item => item.uid))}><div className="basket-layout basket-production-layout">
         <BasketImageProvider skus={fallbackSkus}>
           <section className="basket-lines" aria-label="Basket items">
-            <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items}
-              details={!ordering.usesEmployee && !basket.recovery && !punchout && !punchoutPrincipal ? { scope } : undefined}/>
+            <ApprovalSummary view={approval}/>
             {items.map((item) => {
             const assignedId = employeeId(item);
             const variantUnverified = unverifiedItems.has(item.uid);
@@ -153,6 +156,9 @@ export default async function BasketPage({
                     />
                   </h2>
                   <p className="muted small">{variantUnverified ? "Parent SKU" : "SKU"} {effectiveSku}</p>
+                  {!variantUnverified && preview && <BasketAllowance item={item} scope={scope}
+                    employee={ordering.usesEmployee} employeeName={preview.limit?.employee_name}
+                    line={lineLimit} buyerLimits={buyerLimits}/>}
                   {variantUnverified ? <p className="error" role="status">The selected variant could not be verified. Remove this item or reload the basket.</p> : null}
                   {item.configurable_options?.length ? <div className="basket-option-chips" aria-label="Selected options">
                     {item.configurable_options.map((option) => <span key={`${option.option_label}:${option.value_label}`}>
@@ -171,12 +177,6 @@ export default async function BasketPage({
               </div>
 
               <div className="basket-line-actions basket-production-actions">
-                {lineLimit ? <p className={item.quantity > lineLimit.maximum ? "error" : "muted small"}>
-                  {preview?.limit?.employee_name} · {lineLimit.maximum > 0
-                    ? "Maximum for this line is " + lineLimit.maximum + "."
-                    : "Remove this item or reduce other items using the same allowance."}
-                  <AllowanceInfo target={{ uid: item.uid }} employee product={item.product.name} scope={scope}/>
-                </p> : null}
                 <BasketQuantity uid={item.uid} scope={scope} quantity={item.quantity}
                   min={constraints?.minimum_quantity ?? 0.0001}
                   max={capped(constraints?.maximum_quantity, lineLimit ? Math.max(lineLimit.maximum, item.quantity) : null)}

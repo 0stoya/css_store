@@ -324,3 +324,14 @@
 }
 .basket-quantity-form [role="alert"] { color: var(--danger); max-width: 24ch; }
 .basket-quantity-form .quantity-stepper button:disabled { opacity: .45; cursor: not-allowed; }
+
+.basket-line-copy .basket-allowance {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.basket-line-copy .basket-allowance.is-over {
+  color: var(--danger);
+  background: #fff1f0;
+}
