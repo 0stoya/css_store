@@ -205,7 +205,7 @@ async function getPdpEmployeeOrdering(token: string): Promise<{
 }
 
 function isMissingSpecificationField(error: unknown): boolean {
-  if (!(error instanceof MagentoGraphQLError)) return false;
+  if (!(error instanceof MagentoGraphQLError) || ["graphql-authentication", "graphql-authorization"].includes(error.category ?? "")) return false;
   const missing = error.message.match(/Cannot query field ["']?([a-z_][a-z_0-9]*)["']?/i)?.[1];
   return Boolean(missing && PRODUCT_SPECIFICATION_CODES.some((code) => code === missing));
 }
@@ -236,7 +236,8 @@ export async function getPdpPageContext(
 ): Promise<PdpPageContext> {
   let data: PdpPageQuery;
   try {
-    data = await magentoGraphQL<PdpPageQuery>(PDP_PAGE, { sku }, token);
+    const query = process.env.CSS_STORE_PRODUCT_SPECIFICATIONS === "0" ? PDP_PAGE_WITHOUT_SPECIFICATIONS : PDP_PAGE;
+    data = await magentoGraphQL<PdpPageQuery>(query, { sku }, token);
   } catch (error) {
     if (!isMissingSpecificationField(error)) throw error;
     // Only optional schema errors are retried; auth and other failures still

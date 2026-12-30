@@ -71,3 +71,23 @@ test("no delegated reads, mixed actors, cross-company results or silent network 
   await assert.rejects(fixture(() => ({ items: [row(6, { company_id: 11 })] })).queue(), /Company changed/);
   await assert.rejects(fixture(() => { throw new Error("network"); }).queue(), /network/);
 });
+
+test("nullable queue drops an entire scope on permission loss between pages", async () => {
+  const { getReadyToPlace } = loadTypeScript(root, "lib/magento/ready-to-place.ts", {
+    react: { cache: fn => fn },
+    "@/lib/magento/client": {
+      MagentoGraphQLError,
+      magentoGraphQL: async (query, { scope, page }) => {
+        assert.match(query, /css_credit_orders: css_credit_orders_if_allowed\(/);
+        return {
+          css_company_context: { selected_company_id: 10, selected_company_user_id: 20 },
+          css_credit_orders: page === 2 ? null : {
+            items: [row(scope === "MY" ? 1 : 2)],
+            page_info: { current_page: page, total_pages: scope === "MY" ? 1 : 2 },
+          },
+        };
+      },
+    },
+  });
+  assert.deepEqual(Array.from(await getReadyToPlace("buyer", 10, 20), order => order.number), ["1"]);
+});

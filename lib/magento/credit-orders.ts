@@ -158,7 +158,11 @@ const CREDIT_ORDER_FIELDS = /* GraphQL */ `
   }
 `;
 
-const creditOrderListQuery = (withCreator: boolean) => /* GraphQL */ `
+// During a staged rollout older Magento instances can retain the strict query.
+const optionalQueue = process.env.CSS_STORE_LEGACY_CREDIT_QUEUES === "1"
+  ? "css_credit_orders" : "css_credit_orders: css_credit_orders_if_allowed";
+
+const creditOrderListQuery = (withCreator: boolean, optional = false) => /* GraphQL */ `
   query StoreCreditOrders($scope: CssCreditOrderScope!, $currentPage: Int!, $pageSize: Int!) {
     customer { firstname lastname }
     css_company_context {
@@ -166,7 +170,7 @@ const creditOrderListQuery = (withCreator: boolean) => /* GraphQL */ `
       selected_company_user_id
       companies { company_id name reference selected }
     }
-    css_credit_orders(scope: $scope, currentPage: $currentPage, pageSize: $pageSize) {
+    ${optional ? optionalQueue : "css_credit_orders"}(scope: $scope, currentPage: $currentPage, pageSize: $pageSize) {
       total_count
       page_info { page_size current_page total_pages }
       items { ${CREDIT_ORDER_FIELDS} ${withCreator ? "creator_name" : ""} }
@@ -176,7 +180,7 @@ const creditOrderListQuery = (withCreator: boolean) => /* GraphQL */ `
 
 const CREDIT_ORDER_SCOPE_PROBE = /* GraphQL */ `
   query StoreCreditOrderScopeProbe($scope: CssCreditOrderScope!) {
-    css_credit_orders(scope: $scope, currentPage: 1, pageSize: 1) {
+    ${optionalQueue}(scope: $scope, currentPage: 1, pageSize: 1) {
       total_count
     }
   }
@@ -276,7 +280,15 @@ export async function getCreditOrders(token: string, scope: CreditOrderScope, cu
  * re-check the existing scope probes before deciding whether to fall back. */
 export async function getCreditOrdersIfAllowed(token: string, scope: CreditOrderScope, currentPage: number, pageSize = 10) {
   try {
-    return await getCreditOrders(token, scope, currentPage, pageSize);
+    type OptionalList = CreditOrderListContext | { css_credit_orders: null };
+    const read = (withCreator: boolean) => magentoGraphQL<OptionalList>(
+      creditOrderListQuery(withCreator, true), { scope, currentPage, pageSize }, token,
+    );
+    const data = await read(true).catch(error => {
+      if (!missingCreditOrderDisplayField(error)) throw error;
+      return read(false);
+    });
+    return data.css_credit_orders === null ? null : data;
   } catch (error) {
     if (error instanceof MagentoGraphQLError && error.category === "graphql-authorization") return null;
     throw error;
@@ -314,12 +326,12 @@ export async function getCreditOrderForDisplay(token: string, number: string) {
  * The same lightweight query previously only tested whether the scope exists. */
 export async function getCreditOrderScopeCount(token: string, scope: CreditOrderScope): Promise<number | null> {
   try {
-    const data = await magentoGraphQL<{ css_credit_orders: { total_count: number } }>(
+    const data = await magentoGraphQL<{ css_credit_orders: { total_count: number } | null }>(
       CREDIT_ORDER_SCOPE_PROBE,
       { scope },
       token,
     );
-    return data.css_credit_orders.total_count;
+    return data.css_credit_orders === null ? null : data.css_credit_orders.total_count;
   } catch (error) {
     if (error instanceof MagentoGraphQLError && error.category === "graphql-authorization") return null;
     throw error;

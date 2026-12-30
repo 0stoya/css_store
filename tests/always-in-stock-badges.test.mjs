@@ -131,3 +131,16 @@ test("Always in Stock overlay uses a legible top-left panel on cards and PDP", (
   assert.match(css, /\.always-in-stock-overlay::before\s*\{[^}]*aspect-ratio:\s*651 \/ 246;[^}]*background: url\("\/always-in-stock\.png"\)/);
   assert.match(css, /@media \(max-width: 560px\)\s*\{\s*\.always-in-stock-overlay\s*\{[^}]*top:\s*8px;[^}]*left:\s*8px;/);
 });
+
+test("disabled badges send no optional product query", async (t) => {
+  const old = process.env.CSS_STORE_PRODUCT_BADGES;
+  t.after(() => {
+    if (old === undefined) delete process.env.CSS_STORE_PRODUCT_BADGES;
+    else process.env.CSS_STORE_PRODUCT_BADGES = old;
+  });
+  process.env.CSS_STORE_PRODUCT_BADGES = "0";
+  const api = loadTypeScript(root, "lib/magento/product-badges.ts", {
+    "@/lib/magento/client": { magentoGraphQL: () => assert.fail("unexpected product request") },
+  });
+  assert.equal((await api.getProductBadgeValues("buyer", ["A880"])).size, 0);
+});

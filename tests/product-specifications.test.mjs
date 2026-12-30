@@ -272,3 +272,19 @@ test("unrelated Magento GraphQL failures are not masked by the optional attribut
   await assert.rejects(pdpClient.getPdpPageContext("customer-token", "A880"), /Upstream service unavailable/);
   assert.equal(calls, 1);
 });
+
+test("MOS can omit optional specifications before the first product request", async (t) => {
+  const old = process.env.CSS_STORE_PRODUCT_SPECIFICATIONS;
+  t.after(() => {
+    if (old === undefined) delete process.env.CSS_STORE_PRODUCT_SPECIFICATIONS;
+    else process.env.CSS_STORE_PRODUCT_SPECIFICATIONS = old;
+  });
+  process.env.CSS_STORE_PRODUCT_SPECIFICATIONS = "0";
+  const { pdpClient } = pdpModule(async (query, variables) => {
+    if (query.includes("StorePdpEmployeeOrdering")) return { css_company_employee_configuration: { uses_employee: false } };
+    for (const code of specifications.PRODUCT_SPECIFICATION_CODES) assert.ok(!query.includes(code));
+    assert.match(query, /css_purchase_constraints/);
+    return fakePdpData("SimpleProduct", variables.sku);
+  });
+  assert.equal((await pdpClient.getPdpPageContext("buyer", "A880")).product.sku, "A880");
+});
