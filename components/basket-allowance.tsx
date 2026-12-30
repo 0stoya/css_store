@@ -6,7 +6,9 @@ import type { PurchaseAllowanceDecision } from "@/lib/purchase-allowance";
 const qty = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 });
 
 type Props = {
-  item: CartItemSnapshot;
+  item: Pick<CartItemSnapshot, "uid" | "quantity" | "css_kit"> & {
+    product: Pick<CartItemSnapshot["product"], "name" | "allowance_product_id">;
+  };
   scope: string | null;
   employee: boolean;
   employeeName?: string;

@@ -11,8 +11,10 @@ import {
   Truck,
   WalletCards,
 } from "lucide-react";
-import { PurchaseAllowanceSummary } from "@/components/purchase-allowance-summary";
-import { checkoutSubmitLabel } from "@/lib/purchase-allowance";
+import { BasketAllowance } from "@/components/basket-allowance";
+import { previewLimit } from "@/lib/magento/employee-basket-limit";
+import { ApprovalSummary } from "@/components/purchase-allowance-summary";
+import { checkoutSubmitLabel, purchaseAllowanceView } from "@/lib/purchase-allowance";
 import { CheckoutSteps } from "@/components/checkout-steps";
 import { SiteHeader } from "@/components/site-header";
 import type { CartMoney } from "@/lib/magento/cart";
@@ -108,7 +110,19 @@ export default async function PaymentPage({
     try { await checkCompanyDeliveryAtPayment(token, checkout, "review"); }
     catch { deliveryPolicyError = true; }
   }
-  const ready = baseReady && !deliveryPolicyError && !poPolicyError;
+  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, cart.itemsV2.items);
+  const buyerLimits = new Map(canCheckout && !employeeConfig.uses_employee
+    ? approval?.rows.map(row => [row.logical_product_id, row] as const) : []);
+  const preview = canCheckout && singleEmployeeCheckout && employeeReady && cart.total_quantity > 0
+    ? await previewLimit(token, { usesEmployee: true, multiEmployeeBasket: false }, { cartId: cart.id })
+    : null;
+  const lines = preview?.limit?.lines;
+  const limits = new Map(lines?.map(line => [line.uid, line]));
+  const stale = lines && (limits.size !== lines.length || lines.length !== cart.itemsV2.items.length
+    || cart.itemsV2.items.some(item => limits.get(item.uid)?.quantity !== item.quantity));
+  const allowanceError = preview?.error || (stale ? "Your basket changed. Check your items before submitting."
+    : lines?.some(line => line.quantity > line.maximum) ? "Reduce the highlighted quantities in your basket." : null);
+  const ready = baseReady && !deliveryPolicyError && !poPolicyError && !allowanceError;
   const submitLabel = checkoutSubmitLabel(usesCreditOrder, cart.css_purchase_eligibility?.approval_status);
 
   return <>
@@ -206,9 +220,10 @@ export default async function PaymentPage({
             </div> : null}
           </section>
 
-          <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={cart.itemsV2.items} />
+          <ApprovalSummary view={approval}/>
+          {allowanceError ? <p role="alert" className="error">{allowanceError} <Link href="/basket">Review basket</Link></p> : null}
 
-          <details className="card payment-items-review">
+          <details className="card payment-items-review" open={buyerLimits.size > 0 || limits.size > 0}>
             <summary>
               <span className="payment-items-summary-copy">
                 <ShoppingBag size={19} aria-hidden="true"/>
@@ -220,12 +235,15 @@ export default async function PaymentPage({
               {cart.itemsV2.items.map((item) => {
                 const sku = item.configured_variant?.sku || item.product.sku;
                 const employee = lineEmployee(item);
+                const line = stale ? undefined : limits.get(item.uid);
                 return <div className="payment-item-row" key={item.uid}>
                   <div>
                     <strong>{item.product.name}</strong>
-                    <span>{sku}</span>
+                    <span>SKU {sku}</span>
+                    <BasketAllowance item={item} scope={scope} employee={employeeConfig.uses_employee}
+                      employeeName={preview?.limit?.employee_name} line={line} buyerLimits={buyerLimits}/>
                     {item.configurable_options?.length ? <span>{item.configurable_options.map((option) => `${option.option_label}: ${option.value_label}`).join(" · ")}</span> : null}
-                    {employee ? <span>Employee: {employee}</span> : null}
+                    {employee && !line ? <span>Employee: {employee}</span> : null}
                   </div>
                   <strong className="payment-item-qty">Qty {item.quantity}</strong>
                 </div>;

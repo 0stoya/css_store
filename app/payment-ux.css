@@ -447,3 +447,14 @@
   background: #e8f6ed;
   color: var(--success);
 }
+
+.payment-item-row .basket-allowance {
+  justify-self: start;
+  max-width: 100%;
+  margin-block: 4px;
+  overflow-wrap: anywhere;
+}
+.payment-item-row .basket-allowance.is-over {
+  color: var(--danger);
+  background: #fff1f0;
+}
