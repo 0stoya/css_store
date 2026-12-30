@@ -414,3 +414,78 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Employee headroom belongs with the price, including when prices are hidden. */
+.pdp-info .employee-allowance {
+  --tone: #126247;
+  --tint: #e0f5ec;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border: 1px solid #d7e2ea;
+  border-radius: 14px;
+  background: #fff;
+}
+.employee-allowance.is-full {
+  --tone: #075993;
+  --tint: #e5f2fe;
+}
+.employee-allowance.is-empty,
+.employee-allowance.is-minimum {
+  --tone: #865007;
+  --tint: #fff2d5;
+}
+.employee-allowance-icon {
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  background: var(--tint);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.employee-allowance-copy {
+  display: grid;
+  gap: 3px;
+  color: var(--muted-strong);
+  font-size: .86rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.employee-allowance-copy strong {
+  color: var(--tone);
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+.employee-allowance-copy small { font-size: .85rem; }
+.employee-allowance a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: #005da5;
+  font-size: .9rem;
+  font-weight: 750;
+}
+.employee-allowance a:hover { text-decoration: underline; }
+.pdp-grouped-line .pdp-variant-sku {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-strong);
+  font-size: .84rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.configurable-variant-status bdi, .starter-kit-item-meta bdi { overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .pdp-info .employee-allowance {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 14px;
+    gap: 4px 10px;
+  }
+  .employee-allowance a { grid-column: 2; justify-self: start; }
+}

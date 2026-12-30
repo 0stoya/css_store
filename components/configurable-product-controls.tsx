@@ -135,7 +135,7 @@ export function ConfigurableProductControls({
       {selectedVariantAvailable
         ? <PackageCheck size={16} strokeWidth={2.2} aria-hidden="true"/>
         : <CircleAlert size={16} strokeWidth={2.2} aria-hidden="true"/>}
-      <strong>{selectedVariant.product.sku}</strong>
+      <strong>SKU <bdi>{selectedVariant.product.sku}</bdi></strong>
       <span aria-hidden="true">·</span>
       <span>{selectedVariantAvailable ? "In stock" : "Unavailable"}</span>
     </div> : <p className="configurable-selection-hint" aria-live="polite">

@@ -1,3 +1,4 @@
+import { EmployeeAllowancePanel } from "@/components/employee-allowance-panel";
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
@@ -170,11 +171,6 @@ export default async function ProductPage({
       {status.added === "1" ? <p className="success pdp-message" role="status">Added to basket.</p> : null}
       {status.saved === "1" ? <p className="success pdp-message" role="status">Selection saved to your repeat-order list.</p> : null}
       {status.error ? <p className="error pdp-message" role="alert">{status.error}</p> : null}
-      {preview?.error ? <p className="error pdp-message" role="alert">{preview.error}</p> : null}
-      {preview?.limit ? <p className={limitBlocked ? "error pdp-message" : "pdp-checkout-note"} role="status">
-        {preview.limit.employee_name} has {preview.limit.remaining} left for this product.
-        {" "}You can add {extra} more{grouped ? " across all options" : ""}. <Link href="/basket">Review basket</Link>
-      </p> : null}
       {employeeOrderingBlocked ? <p className="error pdp-message" role="alert">
         You can view this product, but you can’t order it with your current account permissions. Please ask your company administrator for help.
       </p> : null}
@@ -217,6 +213,15 @@ export default async function ProductPage({
             </div>
             {simpleBuyForm}
           </div> : simpleProduct ? <div className="pdp-simple-buy-standalone">{simpleBuyForm}</div> : null}
+
+          {preview?.error ? <p className="error pdp-message" role="alert">{preview.error}</p> : null}
+          {preview?.limit && preview.limit.remaining != null && extra != null ? <EmployeeAllowancePanel
+            name={preview.limit.employee_name}
+            remaining={preview.limit.remaining}
+            additional={extra}
+            minimum={minimum}
+            shared={grouped || configurable}
+          /> : null}
 
           <div className="pdp-status-grid">
             {product.css_stock_info.delivery_message ? <div className={`pdp-status-card ${product.css_stock_info.available ? "positive" : "blocked"}`}>
@@ -365,6 +370,7 @@ export default async function ProductPage({
                         <strong>{child.name}</strong>
                         {!storefrontPolicy.hidePrice && childPrice ? <span className="pdp-grouped-price">{money(childPrice.value, childPrice.currency)}</span> : null}
                       </div>
+                      <span className="pdp-variant-sku">SKU <bdi>{child.sku}</bdi></span>
                       {!childAvailable ? <span className="product-stock unavailable">Unavailable</span> : null}
                     </div>
 

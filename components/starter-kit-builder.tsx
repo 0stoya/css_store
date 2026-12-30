@@ -183,7 +183,8 @@ export function StarterKitBuilder({
           const allOptionsSelected = item.options.every((option) =>
             Boolean(selections[`${item.index}:${option.uid}`]),
           );
-          const complete = selected && Boolean(selectedVariant(item, selections));
+          const variant = selectedVariant(item, selections);
+          const complete = selected && Boolean(variant);
           const invalidCombination = selected && allOptionsSelected && !complete;
 
           return (
@@ -220,7 +221,7 @@ export function StarterKitBuilder({
                 <span className="starter-kit-item-number">Kit item {position + 1}</span>
                 <strong>{item.name}</strong>
                 <span className="starter-kit-item-meta">
-                  <code>{item.sku}</code>
+                  <code>SKU <bdi>{variant?.product.sku ?? item.sku}</bdi></code>
                   {item.priceLabel ? <span>{item.priceLabel}</span> : null}
                 </span>
                 {!item.available && item.unavailableReason ? (
