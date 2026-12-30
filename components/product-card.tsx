@@ -1,4 +1,6 @@
-import { ArrowRight, Hash, PackageCheck, PackageX, ShieldAlert, Truck } from "lucide-react";
+import { AllowanceInfo } from "@/components/allowance-info";
+import type { CardAllowance } from "@/lib/magento/catalogue-allowances";
+import { ArrowRight, Hash, PackageCheck, PackageX, CircleCheck, ShoppingBasket, ShieldAlert, Truck } from "lucide-react";
 import Link from "@/components/store-link";
 import type { PurchaseAllowance, StockInfo } from "@/lib/magento/catalogue";
 import type { ProductBadgeValues } from "@/lib/product-badges";
@@ -25,15 +27,16 @@ export type ProductCardProduct = ProductBadgeValues & {
   css_stock_info: StockInfo;
 };
 
-export function ProductCard({ product, hidePrice }: { product: ProductCardProduct; hidePrice: boolean }) {
+export function ProductCard({ product, hidePrice, allowance }: { allowance?: CardAllowance; product: ProductCardProduct; hidePrice: boolean }) {
   const price = product.price_range?.minimum_price;
-  const restricted = product.css_purchase_allowance?.has_active_restriction === true;
+  const AllowanceIcon = allowance?.state === "available" ? CircleCheck :
+    allowance?.state === "full" ? ShoppingBasket : ShieldAlert;
   const available = product.css_stock_info.available;
   const stockLabel = product.css_stock_info.stock_status || product.stock_status || (available ? "Available" : "Unavailable");
   const StockIcon = available ? PackageCheck : PackageX;
 
   return <article className="card product">
-    <Link className="product-link" href={`/product/${encodeURIComponent(product.sku)}`}>
+    <div className="product-link">
       <div className="product-media">
         <ProductImage src={product.small_image?.url} alt={product.small_image?.label || product.name}/>
         <CatalogueStockOverlay sku={product.sku} initialValues={product}/>
@@ -50,7 +53,8 @@ export function ProductCard({ product, hidePrice }: { product: ProductCardProduc
           </span>
         </div>
 
-        <h3 className="product-title">{product.name}</h3>
+        <h3 className="product-title"><Link prefetch={false} className="catalogue-item-link"
+          href={`/product/${encodeURIComponent(product.sku)}`}>{product.name}</Link></h3>
         <CatalogueProductBadges sku={product.sku} initialValues={product}/>
 
         {!hidePrice && price ? <div className="product-price-row">
@@ -59,10 +63,12 @@ export function ProductCard({ product, hidePrice }: { product: ProductCardProduc
         </div> : null}
 
         <div className="product-card-notes">
-          {restricted ? <span className="product-card-note restricted">
-            <ShieldAlert size={15} strokeWidth={2} aria-hidden="true"/>
-            <span>Purchase allowance: {product.css_purchase_allowance?.remaining_quantity} remaining</span>
-          </span> : null}
+          {allowance ? <div className={`catalogue-allowance is-${allowance.state}`}>
+            <AllowanceIcon size={16} aria-hidden="true"/>
+            <span>{allowance.label}</span>
+            {allowance.active ? <AllowanceInfo target={{sku:product.sku}} product={product.name}
+              scope={allowance.scope} employee={allowance.employee}/> : null}
+          </div> : null}
           {product.css_stock_info.delivery_message ? <span className="product-card-note">
             <Truck size={15} strokeWidth={2} aria-hidden="true"/>
             <span>{product.css_stock_info.delivery_message}</span>
@@ -74,6 +80,6 @@ export function ProductCard({ product, hidePrice }: { product: ProductCardProduc
           <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true"/>
         </span>
       </div>
-    </Link>
+    </div>
   </article>;
 }
