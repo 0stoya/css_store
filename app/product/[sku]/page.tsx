@@ -1,3 +1,4 @@
+import { buyerAllowancePreview } from "@/lib/magento/buyer-allowance";
 import { EmployeeAllowancePanel } from "@/components/employee-allowance-panel";
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
@@ -77,6 +78,10 @@ export default async function ProductPage({
   const supported = ["SimpleProduct", "ConfigurableProduct", "CssGroupedConfigurableProduct", "GroupedProduct"].includes(product.__typename);
   const preview = employeeOrderingBlocked || storefrontPolicy.hideAddToCart
     ? null : await previewLimit(token, employeeOrdering, { sku: product.sku });
+  const buyerPreview = allowance?.has_active_restriction && !employeeOrderingBlocked
+    && employeeOrdering.usesEmployee === false && !employeeOrdering.multiEmployeeBasket
+    && !storefrontPolicy.hideAddToCart && supported
+    ? await buyerAllowancePreview(token, allowance) : null;
   const extra = preview?.limit?.additional;
   const minimum = grouped ? 1 : product.css_purchase_constraints?.minimum_quantity || 1;
   const limitBlocked = Boolean(preview?.error) || (extra != null && extra < minimum);
@@ -223,13 +228,19 @@ export default async function ProductPage({
             shared={grouped || configurable}
           /> : null}
 
+          {buyerPreview ? <EmployeeAllowancePanel
+            {...buyerPreview}
+            minimum={minimum}
+            shared={grouped || configurable}
+          /> : null}
+
           <div className="pdp-status-grid">
             {product.css_stock_info.delivery_message ? <div className={`pdp-status-card ${product.css_stock_info.available ? "positive" : "blocked"}`}>
               <Truck size={19} aria-hidden="true"/>
               <div><strong>Delivery</strong><span>{product.css_stock_info.delivery_message}</span></div>
             </div> : null}
 
-            {allowance?.has_active_restriction ? <div className={`pdp-status-card ${allowanceBlocked ? "blocked" : ""}`}>
+            {!buyerPreview && allowance?.has_active_restriction ? <div className={`pdp-status-card ${allowanceBlocked ? "blocked" : ""}`}>
               <CircleAlert size={19} aria-hidden="true"/>
               <div><strong>Purchase allowance</strong><span>{allowance.remaining_quantity} remaining of {allowance.allowed_quantity}</span></div>
             </div> : null}
