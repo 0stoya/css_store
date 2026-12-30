@@ -47,7 +47,7 @@ class Navigation extends Error {
   constructor(location) { super(location); this.location = location; }
 }
 
-function actionFixture(mappedId, ownedAddresses, controlled = false) {
+function actionFixture(mappedId, ownedAddresses, controlled = false, checkBasket = async () => {}) {
   const calls = [];
   const actions = load(root, "app/checkout/employee/actions.ts", {
     "@/lib/company-delivery-policy": {
@@ -78,6 +78,7 @@ function actionFixture(mappedId, ownedAddresses, controlled = false) {
     "@/lib/controlled-employee-delivery": {
       controlledDeliveryApplies: async () => controlled,
     },
+    "@/lib/magento/employee-basket-limit": { checkBasket },
     "@/lib/employee-catalogue": { assertEmployeeCatalogueAssignment: async () => {} },
     "@/lib/employee-delivery-address": {
       employeeAddressMappingConfigured: () => true,
@@ -131,4 +132,17 @@ test("controlled Employee without an address keeps the pending-review guard", as
   data.set("employee_id", "1234");
   await assert.rejects(() => actions.selectCheckoutEmployeeAction(data), Navigation);
   assert.deepEqual(calls, ["assign", "pending"]);
+});
+
+test("A failed allowance check leaves the employee, delivery address and review state untouched", async () => {
+  let checked = false;
+  const { actions, calls } = actionFixture(1000, [1000], false, async (...args) => {
+    checked = args[2] === "cart-1" && args[3] === 1234;
+    throw new Error("Reduce the quantity");
+  });
+  const data = new FormData();
+  data.set("employee_id", "1234");
+  await assert.rejects(() => actions.selectCheckoutEmployeeAction(data), Navigation);
+  assert.equal(checked, true);
+  assert.deepEqual(calls, []);
 });

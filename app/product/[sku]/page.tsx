@@ -1,3 +1,4 @@
+import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -73,7 +74,12 @@ export default async function ProductPage({
   const configurable = product.__typename === "ConfigurableProduct";
   const simpleProduct = product.__typename === "SimpleProduct";
   const supported = ["SimpleProduct", "ConfigurableProduct", "CssGroupedConfigurableProduct", "GroupedProduct"].includes(product.__typename);
-  const canAdd = !employeeOrderingBlocked && !storefrontPolicy.hideAddToCart && product.css_stock_info.available && !allowanceBlocked && supported;
+  const preview = employeeOrderingBlocked || storefrontPolicy.hideAddToCart
+    ? null : await previewLimit(token, employeeOrdering, { sku: product.sku });
+  const extra = preview?.limit?.additional;
+  const minimum = grouped ? 1 : product.css_purchase_constraints?.minimum_quantity || 1;
+  const limitBlocked = Boolean(preview?.error) || (extra != null && extra < minimum);
+  const canAdd = !employeeOrderingBlocked && !storefrontPolicy.hideAddToCart && !limitBlocked && product.css_stock_info.available && !allowanceBlocked && supported;
   const gallery = (product.media_gallery || []).filter((image) => Boolean(image.url)).sort((a, b) => (a.position || 0) - (b.position || 0));
   const stockLabel = product.css_stock_info.stock_status || (product.css_stock_info.available ? "Available" : "Unavailable");
   const productTypeLabel = starterKit ? "Starter kit" : grouped ? "Product set" : "Product";
@@ -109,7 +115,7 @@ export default async function ProductPage({
               ? "No remaining purchase allowance."
               : null,
           minPositive,
-          max: child.css_purchase_constraints?.maximum_quantity ?? null,
+          max: capped(child.css_purchase_constraints?.maximum_quantity, extra) ?? null,
           step,
           options: child.configurable_options || [],
           variants: child.variants || [],
@@ -135,7 +141,7 @@ export default async function ProductPage({
         name="quantity"
         defaultValue={Math.max(1, product.css_purchase_constraints?.minimum_quantity || 1)}
         min={product.css_purchase_constraints?.minimum_quantity || 1}
-        max={product.css_purchase_constraints?.maximum_quantity ?? undefined}
+        max={capped(product.css_purchase_constraints?.maximum_quantity, extra)}
         step={product.css_purchase_constraints?.increments_enforced ? product.css_purchase_constraints.quantity_increment : "any"}
       />
       <button className="button order-primary-action" type="submit" disabled={!canAdd}>
@@ -164,6 +170,11 @@ export default async function ProductPage({
       {status.added === "1" ? <p className="success pdp-message" role="status">Added to basket.</p> : null}
       {status.saved === "1" ? <p className="success pdp-message" role="status">Selection saved to your repeat-order list.</p> : null}
       {status.error ? <p className="error pdp-message" role="alert">{status.error}</p> : null}
+      {preview?.error ? <p className="error pdp-message" role="alert">{preview.error}</p> : null}
+      {preview?.limit ? <p className={limitBlocked ? "error pdp-message" : "pdp-checkout-note"} role="status">
+        {preview.limit.employee_name} has {preview.limit.remaining} left for this product.
+        {" "}You can add {extra} more{grouped ? " across all options" : ""}. <Link href="/basket">Review basket</Link>
+      </p> : null}
       {employeeOrderingBlocked ? <p className="error pdp-message" role="alert">
         You can view this product, but you can’t order it with your current account permissions. Please ask your company administrator for help.
       </p> : null}
@@ -228,7 +239,11 @@ export default async function ProductPage({
             <ConfigurableProductControls
               options={configurableOptions}
               variants={product.variants || []}
-              constraints={product.css_purchase_constraints}
+              constraints={extra == null ? product.css_purchase_constraints : {
+                minimum_quantity: 1, increments_enforced: false, quantity_increment: 1,
+                ...product.css_purchase_constraints,
+                maximum_quantity: capped(product.css_purchase_constraints?.maximum_quantity, extra) ?? null,
+              }}
               canAdd={canAdd}
               addLabel={addLabel}
               employeeOrdering={employeeOrdering}
@@ -368,7 +383,7 @@ export default async function ProductPage({
                       productName={child.name}
                       childSku={child.sku}
                       minPositive={Math.max(1, child.css_purchase_constraints?.minimum_quantity || 1)}
-                      max={child.css_purchase_constraints?.maximum_quantity ?? undefined}
+                      max={capped(child.css_purchase_constraints?.maximum_quantity, extra)}
                       step={child.css_purchase_constraints?.increments_enforced ? child.css_purchase_constraints.quantity_increment : 1}
                       disabled={!canAdd || !childAvailable}
                     />

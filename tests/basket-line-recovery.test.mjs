@@ -247,6 +247,7 @@ test("remove action uses current quote membership and checks Magento returned ab
       },
     },
     "@/lib/magento/employee":{},
+    "@/lib/magento/employee-basket-limit": { limitsEnabled: () => false },
     "@/lib/employee-catalogue":{},
   });
   const form=new FormData();form.set("item_uid","bad");

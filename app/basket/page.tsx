@@ -1,3 +1,4 @@
+import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
 import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from "@/components/basket-images";
@@ -77,6 +78,10 @@ export default async function BasketPage({
   ]);
   const { cart, ordering, selectedCompany: selected, customerName } = basket;
   const items = cart.itemsV2.items;
+  const preview = basket.recovery || punchout || punchoutPrincipal || !items.length
+    ? null : await previewLimit(token, ordering, { cartId: cart.id });
+  const limits = new Map(preview?.limit?.lines.map(line => [line.uid, line]));
+  const exceedsAllowance = preview?.limit?.lines.some(line => line.quantity > line.maximum);
   const unverifiedItems = new Set(basket.recovery?.unverifiedItemUids || []);
   const fallbackSkus = items
     .filter((item) => basketImageNeedsFallback(item.product.small_image))
@@ -121,6 +126,7 @@ export default async function BasketPage({
             const variantUnverified = unverifiedItems.has(item.uid);
             const effectiveSku = variantUnverified ? item.product.sku : item.configured_variant?.sku || item.product.sku;
             const activeAssignedId = assignedId !== null && activeEmployeeIds.has(assignedId) ? assignedId : null;
+            const lineLimit = limits.get(item.uid);
             const constraints = item.product.css_purchase_constraints;
             return <article className="card basket-line basket-production-line" key={item.uid}>
               <div className="basket-line-main">
@@ -164,13 +170,18 @@ export default async function BasketPage({
               </div>
 
               <div className="basket-line-actions basket-production-actions">
+                {lineLimit ? <p className={item.quantity > lineLimit.maximum ? "error" : "muted small"}>
+                  {preview?.limit?.employee_name} · {lineLimit.maximum > 0
+                    ? "Maximum for this line is " + lineLimit.maximum + "."
+                    : "Remove this item or reduce other items using the same allowance."}
+                </p> : null}
                 <form action={updateBasketItemAction} className="basket-quantity-form"><StoreActionScope scope={scope}/>
                   <input type="hidden" name="item_uid" value={item.uid}/>
                   <QuantityStepper
                     name="quantity"
                     defaultValue={item.quantity}
                     min={constraints?.minimum_quantity ?? 0.0001}
-                    max={constraints?.maximum_quantity ?? undefined}
+                    max={capped(constraints?.maximum_quantity, lineLimit ? Math.max(lineLimit.maximum, item.quantity) : null)}
                     step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
                     disabled={variantUnverified}
                     compact
@@ -217,7 +228,9 @@ export default async function BasketPage({
                 <button className="button" type="button" disabled>
                   {punchout ? "Return basket to purchasing system" : "Continue to checkout"}
                 </button>
-              </> : punchout ? <>
+              </> : preview?.error || exceedsAllowance ? (
+                <p className="error" role="alert">{preview?.error || "Reduce the highlighted quantities before checkout."}</p>
+              ) : punchout ? <>
                 <p className="muted small">Review your basket, then return it to your purchasing system for approval.</p>
                 <form method="POST" action="/api/punchout/return">
                   <button className="button" type="submit">Return basket to purchasing system <ArrowRight size={18} aria-hidden="true"/></button>

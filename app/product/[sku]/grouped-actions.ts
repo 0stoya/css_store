@@ -1,5 +1,6 @@
 "use server";
 
+import { checkAddition } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import {
   addGroupedConfigurableProduct,
@@ -103,6 +104,7 @@ export async function addGroupedChildToCartAction(formData: FormData) {
     }
 
     await assertEmployeeCatalogueProduct(token, product.sku, employeeId);
+    await checkAddition(token, employees, before.id, product.sku, quantity);
 
     if (product.__typename === "CssGroupedConfigurableProduct") {
       if (child.__typename !== "ConfigurableProduct") {

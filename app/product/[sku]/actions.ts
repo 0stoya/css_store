@@ -1,5 +1,6 @@
 "use server";
 
+import { checkAddition } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import {
   addGroupedConfigurableProduct,
@@ -132,6 +133,7 @@ export async function addProductToCartAction(formData: FormData) {
 
     if (product.__typename === "CssGroupedConfigurableProduct") {
       const items = groupedConfigurableSelections(product, formData, employeeCatalogueMode);
+      await checkAddition(token, employees, before.id, product.sku, items.reduce((sum, item) => sum + item.quantity, 0));
       await addGroupedConfigurableProduct(token, {
         cartId: before.id,
         parentSku: product.sku,
@@ -169,6 +171,7 @@ export async function addProductToCartAction(formData: FormData) {
         }
       }
 
+      await checkAddition(token, employees, before.id, product.sku, items.reduce((sum, item) => sum + item.quantity, 0));
       const after = await addNativeGroupedProducts(token, {
         cartId: before.id,
         parentSku: product.sku,
@@ -197,6 +200,7 @@ export async function addProductToCartAction(formData: FormData) {
         }
       }
 
+      await checkAddition(token, employees, before.id, product.sku, quantity);
       const after = await addNativeProduct(token, before.id, {
         sku: product.sku,
         quantity,
