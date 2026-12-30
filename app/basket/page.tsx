@@ -1,9 +1,9 @@
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
-import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from "@/components/basket-images";
 import { EmployeePicker } from "@/components/employee-picker";
-import { QuantityStepper } from "@/components/quantity-stepper";
+import { BasketEditing, BasketCheckout, BasketQuantity, BasketWriteButton } from "./quantity";
 import { BasketReloadButton } from "./reload-button";
 import { PurchaseAllowanceSummary } from "@/components/purchase-allowance-summary";
 import { SiteHeader } from "@/components/site-header";
@@ -18,7 +18,6 @@ import { isReservedPunchOutCustomer } from "@/lib/punchout/guard";
 import {
   assignBasketItemEmployeeAction,
   removeBasketItemAction,
-  updateBasketItemAction,
 } from "./actions";
 
 export const metadata = { title: "Basket" };
@@ -117,7 +116,7 @@ export default async function BasketPage({
         <h2>Your basket is empty</h2>
         <p className="muted">Browse the catalogue to add products to your order.</p>
         <p><Link className="button" href="/catalogue">Browse products</Link></p>
-      </section> : <div className="basket-layout basket-production-layout">
+      </section> : <BasketEditing key={JSON.stringify(items.map(item => item.uid))}><div className="basket-layout basket-production-layout">
         <BasketImageProvider skus={fallbackSkus}>
           <section className="basket-lines" aria-label="Basket items">
             <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items} />
@@ -175,28 +174,18 @@ export default async function BasketPage({
                     ? "Maximum for this line is " + lineLimit.maximum + "."
                     : "Remove this item or reduce other items using the same allowance."}
                 </p> : null}
-                <form action={updateBasketItemAction} className="basket-quantity-form"><StoreActionScope scope={scope}/>
-                  <input type="hidden" name="item_uid" value={item.uid}/>
-                  <QuantityStepper
-                    name="quantity"
-                    defaultValue={item.quantity}
-                    min={constraints?.minimum_quantity ?? 0.0001}
-                    max={capped(constraints?.maximum_quantity, lineLimit ? Math.max(lineLimit.maximum, item.quantity) : null)}
-                    step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
-                    disabled={variantUnverified}
-                    compact
-                  />
-                  <button className="button secondary basket-update-button" type="submit" disabled={variantUnverified}>
-                    <RefreshCw size={15} aria-hidden="true"/>
-                    <span>Update</span>
-                  </button>
-                </form>
+                <BasketQuantity uid={item.uid} scope={scope} quantity={item.quantity}
+                  min={constraints?.minimum_quantity ?? 0.0001}
+                  max={capped(constraints?.maximum_quantity, lineLimit ? Math.max(lineLimit.maximum, item.quantity) : null)}
+                  step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
+                  disabled={variantUnverified}
+                />
                 <form action={removeBasketItemAction}><StoreActionScope scope={scope}/>
                   <input type="hidden" name="item_uid" value={item.uid}/>
-                  <button className="button secondary basket-remove-button" type="submit">
+                  <BasketWriteButton className="button secondary basket-remove-button">
                     <Trash2 size={16} aria-hidden="true"/>
                     <span>Remove</span>
-                  </button>
+                  </BasketWriteButton>
                 </form>
               </div>
 
@@ -206,7 +195,7 @@ export default async function BasketPage({
               {ordering.usesEmployee && ordering.multiEmployeeBasket && !basket.recovery ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee"><StoreActionScope scope={scope}/>
                 <input type="hidden" name="item_uid" value={item.uid}/>
                 <EmployeePicker employees={ordering.employees} defaultSelectedId={activeAssignedId}/>
-                <button className="button secondary" type="submit">Update Employee</button>
+                <BasketWriteButton className="button secondary">Update Employee</BasketWriteButton>
               </form> : null}
             </article>;
             })}
@@ -222,7 +211,7 @@ export default async function BasketPage({
               <div className="basket-grand-total"><dt>Grand total</dt><dd>{money(cart.prices?.grand_total)}</dd></div>
             </dl>
 
-            <div className="basket-checkout-action">
+            <BasketCheckout>
               {basket.recovery ? <>
                 <p className="error" role="status">Resolve the affected items and reload the basket before continuing.</p>
                 <button className="button" type="button" disabled>
@@ -242,10 +231,10 @@ export default async function BasketPage({
                   <ArrowRight size={18} aria-hidden="true"/>
                 </Link>
               </>}
-            </div>
+            </BasketCheckout>
           </section>
         </aside>
-      </div>}
+      </div></BasketEditing>}
     </main>
   </>;
 }

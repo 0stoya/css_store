@@ -237,6 +237,7 @@ test("remove action uses current quote membership and checks Magento returned ab
   const calls=[];
   let retained=false;
   const action=load(root,"app/basket/actions.ts",{
+    "next/cache":{},
     "next/navigation":{redirect:path=>{throw new Redirect(path);},unstable_rethrow:error=>{if(error instanceof Redirect)throw error;}},
     "@/lib/session":{requireCustomerToken:async()=>token,getStoreRedirect:async redirect=>redirect},
     "@/lib/magento/cart":{
