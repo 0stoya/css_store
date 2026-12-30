@@ -1,3 +1,4 @@
+import { AllowanceInfo } from "@/components/allowance-info";
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
@@ -119,7 +120,8 @@ export default async function BasketPage({
       </section> : <BasketEditing key={JSON.stringify(items.map(item => item.uid))}><div className="basket-layout basket-production-layout">
         <BasketImageProvider skus={fallbackSkus}>
           <section className="basket-lines" aria-label="Basket items">
-            <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items} />
+            <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items}
+              details={!ordering.usesEmployee && !basket.recovery && !punchout && !punchoutPrincipal ? { scope } : undefined}/>
             {items.map((item) => {
             const assignedId = employeeId(item);
             const variantUnverified = unverifiedItems.has(item.uid);
@@ -173,6 +175,7 @@ export default async function BasketPage({
                   {preview?.limit?.employee_name} · {lineLimit.maximum > 0
                     ? "Maximum for this line is " + lineLimit.maximum + "."
                     : "Remove this item or reduce other items using the same allowance."}
+                  <AllowanceInfo target={{ uid: item.uid }} employee product={item.product.name} scope={scope}/>
                 </p> : null}
                 <BasketQuantity uid={item.uid} scope={scope} quantity={item.quantity}
                   min={constraints?.minimum_quantity ?? 0.0001}

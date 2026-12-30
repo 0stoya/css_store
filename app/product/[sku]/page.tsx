@@ -1,3 +1,4 @@
+import { AllowanceInfo } from "@/components/allowance-info";
 import { buyerAllowancePreview } from "@/lib/magento/buyer-allowance";
 import { EmployeeAllowancePanel } from "@/components/employee-allowance-panel";
 import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
@@ -221,6 +222,7 @@ export default async function ProductPage({
 
           {preview?.error ? <p className="error pdp-message" role="alert">{preview.error}</p> : null}
           {preview?.limit && preview.limit.remaining != null && extra != null ? <EmployeeAllowancePanel
+            info={<AllowanceInfo target={{ sku: product.sku }} employee product={product.name} scope={scope}/>}
             name={preview.limit.employee_name}
             remaining={preview.limit.remaining}
             additional={extra}
@@ -230,6 +232,7 @@ export default async function ProductPage({
 
           {buyerPreview ? <EmployeeAllowancePanel
             {...buyerPreview}
+            info={<AllowanceInfo target={{ sku: product.sku }} employee={false} product={product.name} scope={scope}/>}
             minimum={minimum}
             shared={grouped || configurable}
           /> : null}
