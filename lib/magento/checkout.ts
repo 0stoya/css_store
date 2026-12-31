@@ -142,6 +142,7 @@ const CHECKOUT_CONTEXT = /* GraphQL */ `
       }
       css_purchase_eligibility {
         approval_status
+        approval_reasons { code label requested available excess main_limit main_used rolling_limit rolling_used days }
         items {
           logical_product_id
           has_active_restriction
