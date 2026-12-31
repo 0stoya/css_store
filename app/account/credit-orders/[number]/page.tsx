@@ -1,3 +1,4 @@
+import { ApprovalReasons, submittedReasons } from "@/components/approval-reasons";
 import { ApprovalLimit } from "../approval-limit";
 import { getCurrentApprovalLimits } from "@/lib/magento/credit-order-limits";
 import Link from "next/link";
@@ -60,6 +61,7 @@ export default async function CreditOrderPage({
   const poInfo = await getCreditOrderPoReference(token, order.number, order.company_id, order.credit_order_id)
     .then((reference) => ({ reference, error: false }))
     .catch(() => ({ reference: null, error: true }));
+  const evidence = submittedReasons(order.logs, order.credit_order_id, order.company_id, order.creator_company_user_id);
   const delegatedSubmission = creditOrderDelegatedSubmission(order);
   const orderTotal = order.review?.totals
     ? creditOrderReviewMoney(order.grand_total, order.review.totals.currency_code)
@@ -147,6 +149,15 @@ export default async function CreditOrderPage({
 
     {order.logs.length ? <div className={styles.activityTimeline}>
       {order.logs.map((log) => {
+        if (log.activity_type === "approval_reason") {
+          return <article className={styles.activityItem} key={log.log_id}>
+            <span className={styles.activityMarker}><History size={15} aria-hidden="true"/></span>
+            <div className={styles.activityCopy}>
+              <div className={styles.timelineMeta}><strong>Approval requested</strong><span>{formatCreditOrderDateTime(log.created_at)}</span></div>
+              {evidence ? <ApprovalReasons evidence={evidence} compact/> : <p>Recorded reason unavailable.</p>}
+            </div>
+          </article>;
+        }
         const item = creditOrderActivityPresentation(log.activity_type, log.message);
         return <article className={styles.activityItem} key={log.log_id}>
           <span className={styles.activityMarker}><CircleCheckBig size={15} aria-hidden="true"/></span>
@@ -285,6 +296,7 @@ export default async function CreditOrderPage({
         </div>
       </div>
 
+      <ApprovalReasons evidence={evidence} pending={order.status === "approval_required"}/>
       <dl className={styles.summaryFacts}>
         <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>{delegatedSubmission ? "Buyer" : "Created by"}</dt><dd><CreditOrderCreatorName labels={creatorLabels} orderId={order.credit_order_id}/></dd></div></div>
         {delegatedSubmission ? <div><span className={styles.factIcon}><UserRound size={17} aria-hidden="true"/></span><div><dt>Submitted by</dt><dd>{delegatedSubmission.actorName}</dd></div></div> : null}

@@ -11,6 +11,9 @@ const common = { "react/jsx-runtime": jsx, "lucide-react": icons };
 const view = load(root, "lib/purchase-allowance.ts");
 const css = {__esModule:true,default:{}};
 const approval = load(root, "components/purchase-allowance-summary.tsx", {
+  "./approval-reasons": load(root, "components/approval-reasons.tsx", {
+    ...common, "./approval-reasons.module.css": { __esModule: true, default: {} },
+  }),
   ...common, "./purchase-allowance-summary.module.css": css,
 });
 const info = load(root, "components/allowance-info.tsx", {

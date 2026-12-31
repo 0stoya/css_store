@@ -145,7 +145,7 @@ async function readGraphQLBody<T>(response: Response) {
   }
 }
 
-export async function magentoGraphQL<T>(query: string, variables: Record<string, unknown> = {}, token?: string) {
+export async function magentoGraphQL<T>(query: string, variables: Record<string, unknown> = {}, token?: string): Promise<T> {
   const { graphqlUrl, storeCode } = getMagentoConfig();
   const operation = graphQLOperationName(query);
   const startedAt = Date.now();
@@ -176,6 +176,15 @@ export async function magentoGraphQL<T>(query: string, variables: Record<string,
 
   const body = await readGraphQLBody<T>(response);
   const firstError = body?.errors?.[0];
+  // Only retry a read rejected before execution by a pre-upgrade schema.
+  if (response.status === 200 && body?.errors?.length === 1 && !body.data && firstError &&
+      ["StoreBasketPage", "StoreBasketPageRecovery", "StoreReviewPage"].includes(operation) &&
+      /^\s*query\s/.test(query) && !firstError.path &&
+      (!firstError.extensions?.category || firstError.extensions.category === "graphql-input") &&
+      /^Cannot query field ["']approval_reasons["'] on type ["']CssCartPurchaseEligibility["'](?:\.|$)/.test(firstError.message ?? "")) {
+    const legacy = query.replace(/\s+approval_reasons\s*\{[^{}]+\}/, "");
+    if (legacy !== query) return magentoGraphQL<T>(legacy, variables, token);
+  }
   if (firstError || !response.ok || !body?.data) {
     logCartDiagnostic(operation, token, response.status, body?.errors);
   }

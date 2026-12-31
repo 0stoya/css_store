@@ -260,3 +260,20 @@ test("remove action uses current quote membership and checks Magento returned ab
   await assert.rejects(()=>action.removeBasketItemAction(form),error=>error instanceof Redirect&&error.message.includes("error="));
   assert.equal(calls.length,2);
 });
+
+test("legacy schemas retry the missing approval preview only for display queries", async () => {
+  const missing = {message:'Cannot query field "approval_reasons" on type "CssCartPurchaseEligibility".'};
+  const f = fixture([{errors:[missing]}, {data:context()}]);
+  await f.basket.getBasketPageContext(token);
+  assert.equal(f.calls.length, 2);
+  assert.match(f.calls[0].query, /approval_reasons/);
+  assert.doesNotMatch(f.calls[1].query, /approval_reasons/);
+  for (const errors of [[missing, {message:"denied"}], [{...missing,extensions:{category:"graphql-authorization"}}]]) {
+    const g = fixture([{errors}]);
+    await assert.rejects(g.basket.getBasketPageContext(token));
+    assert.equal(g.calls.length, 1);
+  }
+  const m = fixture([{errors:[missing]}]);
+  await assert.rejects(m.client.magentoGraphQL("mutation StoreReviewPage { approval_reasons { code } }",{},token));
+  assert.equal(m.calls.length, 1);
+});

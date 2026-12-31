@@ -12,6 +12,7 @@ export type PurchaseAllowanceDecision = {
 
 export type PurchaseAllowanceEligibility = {
   approval_status: string;
+  approval_reasons?: unknown[];
   items: PurchaseAllowanceDecision[];
 };
 
@@ -59,7 +60,7 @@ export function purchaseAllowanceView(
   }));
 
   if (!requiresApproval && rows.length === 0) return null;
-  return { requiresApproval, unavailable: false, rows };
+  return { requiresApproval, unavailable: false, rows, reasons: eligibility.approval_reasons };
 }
 
 export function checkoutSubmitLabel(usesCreditOrder: boolean, approvalStatus: string | null | undefined): string {
