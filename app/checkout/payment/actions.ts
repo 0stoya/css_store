@@ -1,5 +1,6 @@
 "use server";
 
+import { checkBasket } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { MagentoGraphQLError } from "@/lib/magento/client";
 import {
@@ -186,6 +187,7 @@ export async function completeCheckoutAction(formData: FormData) {
     }
 
     await checkCompanyDeliveryAtPayment(token, current, "final", normalisedBook);
+    await checkBasket(token, ordering, cart.id);
     if (current.css_ordering_capabilities.can_submit_credit_order) {
       submissionAttempted = true;
       const result = await submitCreditOrder(token, cart.id);

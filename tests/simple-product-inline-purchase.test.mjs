@@ -23,7 +23,7 @@ test("Simple checkout retains the original quantity limits and server action", (
   assert.match(simpleForm, /name="quantity"/);
   assert.match(simpleForm, /defaultValue=\{Math\.max\(1, product\.css_purchase_constraints\?\.minimum_quantity \|\| 1\)\}/);
   assert.match(simpleForm, /min=\{product\.css_purchase_constraints\?\.minimum_quantity \|\| 1\}/);
-  assert.match(simpleForm, /max=\{product\.css_purchase_constraints\?\.maximum_quantity \?\? undefined\}/);
+  assert.match(simpleForm, /max=\{capped\(product\.css_purchase_constraints\?\.maximum_quantity, extra\)\}/);
   assert.match(simpleForm, /step=\{product\.css_purchase_constraints\?\.increments_enforced \? product\.css_purchase_constraints\.quantity_increment : "any"\}/);
   assert.match(simpleForm, /<button className="button order-primary-action" type="submit" disabled=\{!canAdd\}>/);
   assert.match(simpleForm, /<span>\{canAdd \? addLabel : "Ordering unavailable"\}<\/span>/);

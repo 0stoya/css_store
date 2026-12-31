@@ -1,0 +1,33 @@
+.info, .heading button {
+  color: #0063a6; background: transparent; border: 0; cursor: pointer; border-radius: 50%;
+  display: inline-grid; place-items: center; padding: 0; width: 30px; height: 30px; vertical-align: middle;
+}
+.info:hover, .heading button:hover { background: #e6f3fc; }
+.info:focus-visible, .heading button:focus-visible { outline: 3px solid #f4c609; }
+.dialog {
+  width: min(470px, 94vw); max-width: none; max-height: 90dvh; padding: 0; margin: auto;
+  border: 0; border-radius: 20px; color: #092b42; background: white; box-shadow: 0 24px 80px #00193538;
+  overscroll-behavior: contain; overflow-y: auto; line-height: 1.5;
+}
+.dialog::backdrop { background: #031e3470; }
+.inner { padding: 24px; overflow-wrap: anywhere; }
+.heading, .period > div:first-child, .legend { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.heading h2 { font-size: 1.35rem; margin: 0; letter-spacing: -.025em; }
+.heading button { background: #f0f6fa; flex-shrink: 0; width: 36px; height: 36px; }
+.product, .person, .note, .period small { color: #506578; font-size: .89rem; }
+.product { margin: 4px 0 12px; }
+.person { font-weight: 600; }
+.result { color: #005896; background: #edf7ff; font-size: 1.08rem; font-weight: 750; padding: 12px 14px; border-radius: 10px; margin-top: 14px; }
+.period { padding: 18px 0; border-bottom: 1px solid #dfebf1; }
+.bar { margin: 12px 0 9px; height: 9px; background: #dceee8; display: flex; border-radius: 10px; overflow: hidden; }
+.bar i:first-child, .legend span:first-child::before { background: #234660; }
+.bar i:last-child, .legend span:nth-child(2)::before { background: #1684d4; }
+.legend { font-variant-numeric: tabular-nums; font-size: .81rem; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: #dceee8; border: 1px solid #0c3a4b29; }
+.note { margin: 16px 0 20px; }
+.inner > button { width: 100%; }
+@media (max-width: 600px) {
+  .dialog { width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+  .inner { padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .info { width: 38px; height: 38px; }
+}

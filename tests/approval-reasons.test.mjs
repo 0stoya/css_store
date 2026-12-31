@@ -9,7 +9,7 @@ import load from "./helpers/load-typescript.mjs";
 const root = process.cwd();
 const view = load(root, "lib/purchase-allowance.ts");
 const common = { "react/jsx-runtime": jsx, "lucide-react": icons };
-const { PurchaseAllowanceSummary } = load(root, "components/purchase-allowance-summary.tsx", {
+const { ApprovalSummary } = load(root, "components/purchase-allowance-summary.tsx", {
   "./approval-reasons": load(root, "components/approval-reasons.tsx", {
     ...common, "./approval-reasons.module.css": { __esModule: true, default: {} },
   }),
@@ -29,7 +29,7 @@ const event = (changes = {}) => ({
 
 test("basket uses live evidence and history keeps the original quantities", () => {
   const eligibility = { approval_status: "APPROVAL_REQUIRED", items: [], approval_reasons: [short] };
-  const basket = renderToStaticMarkup(React.createElement(PurchaseAllowanceSummary, { eligibility, items: [] }));
+  const basket = renderToStaticMarkup(React.createElement(ApprovalSummary, { view: view.purchaseAllowanceView(eligibility, []) }));
   assert.match(basket, /Short-term allowance exceeded/);
   assert.match(basket, /1 over the limit/);
   assert.doesNotMatch(basket, /at submission/);
@@ -51,7 +51,7 @@ test("never infer a historical decision or trust unrelated events", () => {
 
 test("malformed preview keeps the approval notice without exposing the payload", () => {
   const eligibility = { approval_status: "APPROVAL_REQUIRED", items: [], approval_reasons: [{code: "unknown"}] };
-  const html = renderToStaticMarkup(React.createElement(PurchaseAllowanceSummary, { eligibility, items: [] }));
+  const html = renderToStaticMarkup(React.createElement(ApprovalSummary, { view: view.purchaseAllowanceView(eligibility, []) }));
   assert.match(html, /Company approval required/);
   assert.doesNotMatch(html, /unknown/);
 });

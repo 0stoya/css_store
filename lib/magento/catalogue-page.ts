@@ -35,13 +35,6 @@ const PRODUCT_SELECTION = /* GraphQL */ `
     name
     stock_status
     small_image { url label }
-    css_purchase_allowance {
-      logical_product_id
-      has_active_restriction
-      allowed_quantity
-      purchased_quantity
-      remaining_quantity
-    }
     css_stock_info {
       available
       stock_status
@@ -146,7 +139,6 @@ export async function getCataloguePageContext(
   page = 1,
   pageSize = 24,
   allowedSkus: string[] | null = null,
-  employeeCatalogueActive = false,
 ): Promise<CataloguePageContext> {
   const cleanSearch = search.trim();
   const safePage = Math.max(1, Math.trunc(page));
@@ -215,11 +207,8 @@ export async function getCataloguePageContext(
       ...data.products,
       items: data.products.items.map((product) => ({
         ...product,
-        // This GraphQL allowance belongs to the logged-in buyer, not the
-        // selected Employee. Employee Purchase Controls are checked by
-        // Magento against actual cart attribution separately.
-        css_purchase_allowance: employeeCatalogueActive || allowedSkus !== null
-          ? null : product.css_purchase_allowance,
+        // Per-card buyer numbers cannot account for cart quantities or a selected employee.
+        css_purchase_allowance: null,
         // Unknown or failed item prices are never represented as £0.00.
         price_range: prices?.get(product.sku) ?? null,
       })),

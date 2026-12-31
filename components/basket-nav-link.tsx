@@ -47,6 +47,6 @@ export function BasketNavLink({
 
   return <Link className="store-nav-link" href="/basket">
     <ShoppingBasket size={16} strokeWidth={2.1} aria-hidden="true"/>
-    <span>Basket{typeof quantity === "number" && quantity > 0 ? ` (${quantity})` : ""}</span>
+    <span>Basket{(initialQuantity ?? quantity ?? 0) > 0 ? ` (${initialQuantity ?? quantity})` : ""}</span>
   </Link>;
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { checkBasket } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { assignCartEmployee, getCustomerCartWriteContext } from "@/lib/magento/cart";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
@@ -56,6 +57,7 @@ export async function selectCheckoutEmployeeAction(formData: FormData) {
     const controlled = await controlledDeliveryApplies(delivery);
     const companyPolicy = await readCompanyDeliveryPolicy(delivery);
     await assertEmployeeCatalogueAssignment(token, employeeId, cart.id);
+    await checkBasket(token, ordering, cart.id, employeeId);
     await assignCartEmployee(token, cart.id, employeeId);
     // Changing beneficiary never silently approves the previous destination.
     await markEmployeeDeliveryReviewPending(cart.id);

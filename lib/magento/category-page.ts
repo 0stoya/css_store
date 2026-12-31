@@ -41,13 +41,6 @@ const PRODUCT_CARD_SELECTION = /* GraphQL */ `
     name
     stock_status
     small_image { url label }
-    css_purchase_allowance {
-      logical_product_id
-      has_active_restriction
-      allowed_quantity
-      purchased_quantity
-      remaining_quantity
-    }
     css_stock_info {
       available
       stock_status

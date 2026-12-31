@@ -1,3 +1,4 @@
+import { catalogueAllowances } from "@/lib/magento/catalogue-allowances";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
@@ -32,6 +33,7 @@ export default async function HomePage({
 
   const catalogue = await getCataloguePageContext(token, searchTerm, page);
   const { products, selectedCompany: selected, customerName: name, hidePrice } = catalogue;
+  const allowances = await catalogueAllowances(token, selected?.company_id, products.items);
 
   return <>
     <SiteHeader customerName={name} companyName={selected?.name}/>
@@ -51,7 +53,7 @@ export default async function HomePage({
 
         <CatalogueBadgeProvider skus={products.items.map((product) => product.sku)}>
           <div className="product-grid" aria-label={searchTerm ? `Search results for ${searchTerm}` : "Products"}>
-            {products.items.map((product) => <ProductCard product={product} hidePrice={hidePrice} key={product.uid}/>)}
+            {products.items.map((product) => <ProductCard product={product} allowance={allowances.get(product.sku)} hidePrice={hidePrice} key={product.uid}/>)}
           </div>
         </CatalogueBadgeProvider>
         {!products.items.length ? <div className="empty card">

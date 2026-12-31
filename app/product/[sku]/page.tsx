@@ -1,3 +1,7 @@
+import { AllowanceInfo } from "@/components/allowance-info";
+import { buyerAllowancePreview } from "@/lib/magento/buyer-allowance";
+import { EmployeeAllowancePanel } from "@/components/employee-allowance-panel";
+import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -73,7 +77,16 @@ export default async function ProductPage({
   const configurable = product.__typename === "ConfigurableProduct";
   const simpleProduct = product.__typename === "SimpleProduct";
   const supported = ["SimpleProduct", "ConfigurableProduct", "CssGroupedConfigurableProduct", "GroupedProduct"].includes(product.__typename);
-  const canAdd = !employeeOrderingBlocked && !storefrontPolicy.hideAddToCart && product.css_stock_info.available && !allowanceBlocked && supported;
+  const preview = employeeOrderingBlocked || storefrontPolicy.hideAddToCart
+    ? null : await previewLimit(token, employeeOrdering, { sku: product.sku });
+  const buyerPreview = allowance?.has_active_restriction && !employeeOrderingBlocked
+    && employeeOrdering.usesEmployee === false && !employeeOrdering.multiEmployeeBasket
+    && !storefrontPolicy.hideAddToCart && supported
+    ? await buyerAllowancePreview(token, allowance) : null;
+  const extra = preview?.limit?.additional;
+  const minimum = grouped ? 1 : product.css_purchase_constraints?.minimum_quantity || 1;
+  const limitBlocked = Boolean(preview?.error) || (extra != null && extra < minimum);
+  const canAdd = !employeeOrderingBlocked && !storefrontPolicy.hideAddToCart && !limitBlocked && product.css_stock_info.available && !allowanceBlocked && supported;
   const gallery = (product.media_gallery || []).filter((image) => Boolean(image.url)).sort((a, b) => (a.position || 0) - (b.position || 0));
   const stockLabel = product.css_stock_info.stock_status || (product.css_stock_info.available ? "Available" : "Unavailable");
   const productTypeLabel = starterKit ? "Starter kit" : grouped ? "Product set" : "Product";
@@ -109,7 +122,7 @@ export default async function ProductPage({
               ? "No remaining purchase allowance."
               : null,
           minPositive,
-          max: child.css_purchase_constraints?.maximum_quantity ?? null,
+          max: capped(child.css_purchase_constraints?.maximum_quantity, extra) ?? null,
           step,
           options: child.configurable_options || [],
           variants: child.variants || [],
@@ -135,7 +148,7 @@ export default async function ProductPage({
         name="quantity"
         defaultValue={Math.max(1, product.css_purchase_constraints?.minimum_quantity || 1)}
         min={product.css_purchase_constraints?.minimum_quantity || 1}
-        max={product.css_purchase_constraints?.maximum_quantity ?? undefined}
+        max={capped(product.css_purchase_constraints?.maximum_quantity, extra)}
         step={product.css_purchase_constraints?.increments_enforced ? product.css_purchase_constraints.quantity_increment : "any"}
       />
       <button className="button order-primary-action" type="submit" disabled={!canAdd}>
@@ -207,13 +220,30 @@ export default async function ProductPage({
             {simpleBuyForm}
           </div> : simpleProduct ? <div className="pdp-simple-buy-standalone">{simpleBuyForm}</div> : null}
 
+          {preview?.error ? <p className="error pdp-message" role="alert">{preview.error}</p> : null}
+          {preview?.limit && preview.limit.remaining != null && extra != null ? <EmployeeAllowancePanel
+            info={<AllowanceInfo target={{ sku: product.sku }} employee product={product.name} scope={scope}/>}
+            name={preview.limit.employee_name}
+            remaining={preview.limit.remaining}
+            additional={extra}
+            minimum={minimum}
+            shared={grouped || configurable}
+          /> : null}
+
+          {buyerPreview ? <EmployeeAllowancePanel
+            {...buyerPreview}
+            info={<AllowanceInfo target={{ sku: product.sku }} employee={false} product={product.name} scope={scope}/>}
+            minimum={minimum}
+            shared={grouped || configurable}
+          /> : null}
+
           <div className="pdp-status-grid">
             {product.css_stock_info.delivery_message ? <div className={`pdp-status-card ${product.css_stock_info.available ? "positive" : "blocked"}`}>
               <Truck size={19} aria-hidden="true"/>
               <div><strong>Delivery</strong><span>{product.css_stock_info.delivery_message}</span></div>
             </div> : null}
 
-            {allowance?.has_active_restriction ? <div className={`pdp-status-card ${allowanceBlocked ? "blocked" : ""}`}>
+            {!buyerPreview && allowance?.has_active_restriction ? <div className={`pdp-status-card ${allowanceBlocked ? "blocked" : ""}`}>
               <CircleAlert size={19} aria-hidden="true"/>
               <div><strong>Purchase allowance</strong><span>{allowance.remaining_quantity} remaining of {allowance.allowed_quantity}</span></div>
             </div> : null}
@@ -228,7 +258,11 @@ export default async function ProductPage({
             <ConfigurableProductControls
               options={configurableOptions}
               variants={product.variants || []}
-              constraints={product.css_purchase_constraints}
+              constraints={extra == null ? product.css_purchase_constraints : {
+                minimum_quantity: 1, increments_enforced: false, quantity_increment: 1,
+                ...product.css_purchase_constraints,
+                maximum_quantity: capped(product.css_purchase_constraints?.maximum_quantity, extra) ?? null,
+              }}
               canAdd={canAdd}
               addLabel={addLabel}
               employeeOrdering={employeeOrdering}
@@ -350,6 +384,7 @@ export default async function ProductPage({
                         <strong>{child.name}</strong>
                         {!storefrontPolicy.hidePrice && childPrice ? <span className="pdp-grouped-price">{money(childPrice.value, childPrice.currency)}</span> : null}
                       </div>
+                      <span className="pdp-variant-sku">SKU <bdi>{child.sku}</bdi></span>
                       {!childAvailable ? <span className="product-stock unavailable">Unavailable</span> : null}
                     </div>
 
@@ -368,7 +403,7 @@ export default async function ProductPage({
                       productName={child.name}
                       childSku={child.sku}
                       minPositive={Math.max(1, child.css_purchase_constraints?.minimum_quantity || 1)}
-                      max={child.css_purchase_constraints?.maximum_quantity ?? undefined}
+                      max={capped(child.css_purchase_constraints?.maximum_quantity, extra)}
                       step={child.css_purchase_constraints?.increments_enforced ? child.css_purchase_constraints.quantity_increment : 1}
                       disabled={!canAdd || !childAvailable}
                     />
