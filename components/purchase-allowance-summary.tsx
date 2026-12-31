@@ -1,3 +1,4 @@
+import { ApprovalReasons } from "./approval-reasons";
 import { CircleAlert, ShieldCheck } from "lucide-react";
 import { purchaseAllowanceView, type PurchaseAllowanceEligibility } from "@/lib/purchase-allowance";
 import styles from "./purchase-allowance-summary.module.css";
@@ -26,7 +27,7 @@ export function PurchaseAllowanceSummary({ eligibility, items }: Props) {
   </section>;
 
   return <section className={`card ${styles.panel}`} aria-label="Buyer allowances and company approval">
-    {view.requiresApproval ? <div className={styles.notice}>
+    {view.requiresApproval && view.reasons?.length ? <ApprovalReasons preview={view.reasons}/> : view.requiresApproval ? <div className={styles.notice}>
       <ShieldCheck size={18} aria-hidden="true"/>
       <div>
         <strong>Company approval required</strong>

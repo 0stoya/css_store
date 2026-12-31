@@ -1,0 +1,21 @@
+.panel, .compact {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+  font-size: .86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.panel {
+  margin-block: .85rem;
+  padding: .95rem 1.1rem;
+  background: #fff9eb;
+  color: #553a09;
+  border: 1px solid #eedaa9;
+  border-left: 4px solid #ca860b;
+  border-radius: .7rem;
+}
+.title { font-size: .96rem; }
+.row { display: grid; gap: .12rem; }
+.row + .row { border-top: 1px solid #ead9b7; padding-top: .55rem; }
+.panel .row b { color: #8a4600; }
