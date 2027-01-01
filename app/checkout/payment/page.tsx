@@ -110,7 +110,7 @@ export default async function PaymentPage({
     try { await checkCompanyDeliveryAtPayment(token, checkout, "review"); }
     catch { deliveryPolicyError = true; }
   }
-  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, cart.itemsV2.items);
+  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, cart.itemsV2.items, checkout);
   const buyerLimits = new Map(canCheckout && !employeeConfig.uses_employee
     ? approval?.rows.map(row => [row.logical_product_id, row] as const) : []);
   const preview = canCheckout && singleEmployeeCheckout && employeeReady && cart.total_quantity > 0
@@ -123,7 +123,7 @@ export default async function PaymentPage({
   const allowanceError = preview?.error || (stale ? "Your basket changed. Check your items before submitting."
     : lines?.some(line => line.quantity > line.maximum) ? "Reduce the highlighted quantities in your basket." : null);
   const ready = baseReady && !deliveryPolicyError && !poPolicyError && !allowanceError;
-  const submitLabel = checkoutSubmitLabel(usesCreditOrder, cart.css_purchase_eligibility?.approval_status);
+  const submitLabel = checkoutSubmitLabel(usesCreditOrder, approval?.requiresApproval ? "APPROVAL_REQUIRED" : undefined);
 
   return <>
     <SiteHeader customerName={customerName} companyName={selectedCompany?.name} basketQuantity={cart.total_quantity}/>

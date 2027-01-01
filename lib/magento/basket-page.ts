@@ -1,3 +1,4 @@
+import type { CreditPreview } from "@/lib/purchase-allowance";
 import { normalizeNativeCart, type NativeCart } from "@/lib/magento/cart-compat";
 import type { CartItemSnapshot, CartSnapshot } from "@/lib/magento/cart";
 import { getBasketPageItemFailure, magentoGraphQL } from "@/lib/magento/client";
@@ -8,7 +9,7 @@ export type BasketPageCart = Pick<
   "id" | "total_quantity" | "itemsV2" | "prices" | "css_purchase_eligibility" | "css_company_discount"
 >;
 
-type BasketPageQuery = {
+type BasketPageQuery = CreditPreview & {
   customer: {
     firstname: string;
     lastname: string;
@@ -36,7 +37,11 @@ function basketPageQuery(recovery: boolean) {
       firstname
       lastname
     }
+    css_ordering_capabilities {
+      company_id company_user_id can_submit_credit_order can_auto_approve_credit_order
+    }
     css_company_context {
+      selected_company_id selected_company_user_id
       companies {
         company_id
         name
@@ -98,7 +103,7 @@ function basketPageQuery(recovery: boolean) {
       }
       css_purchase_eligibility {
         approval_status
-        approval_reasons { code label requested available excess main_limit main_used rolling_limit rolling_used days }
+        approval_reasons { code product_id label requested available excess main_limit main_used rolling_limit rolling_used days }
         items {
           logical_product_id
           has_active_restriction
@@ -254,6 +259,7 @@ function recoverBasketVariants(
 
 export type BasketPageContext = {
   recoveryOnly?: false;
+  creditPreview?: CreditPreview;
   customerName: string;
   selectedCompany: {
     company_id: number;
@@ -298,6 +304,10 @@ export async function getBasketPageContext(token: string): Promise<BasketPageCon
     selectedCompany: selectedCompany
       ? { company_id: selectedCompany.company_id, name: selectedCompany.name }
       : null,
+    creditPreview: selectedCompany?.company_id === data.css_company_context.selected_company_id ? {
+      css_company_context: data.css_company_context,
+      css_ordering_capabilities: data.css_ordering_capabilities,
+    } : undefined,
     cart: normalizeNativeCart(data.customerCart),
     ordering,
     ...(recovery ? { recovery } : {}),

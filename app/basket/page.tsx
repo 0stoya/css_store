@@ -81,7 +81,8 @@ export default async function BasketPage({
   const items = cart.itemsV2.items;
   const preview = basket.recovery || punchout || punchoutPrincipal || !items.length
     ? null : await previewLimit(token, ordering, { cartId: cart.id });
-  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, items);
+  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, items,
+    punchout || punchoutPrincipal || basket.recovery ? undefined : basket.creditPreview);
   const buyerLimits = new Map(!ordering.usesEmployee && preview
     ? approval?.rows.map(row => [row.logical_product_id, row] as const) : []);
   const limits = new Map(preview?.limit?.lines.map(line => [line.uid, line]));

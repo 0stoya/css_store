@@ -24,7 +24,7 @@ const none = () => null;
 const line = {uid:"row",quantity:2,maximum:2};
 const ok = {limit:{employee_name:"Lee",lines:[line]},error:null};
 
-async function render({employee=false, multi=false, preview=ok, status="ALLOWED", credit=false, punch=false}={}) {
+async function render({employee=false, multi=false, preview=ok, status="ALLOWED", credit=false, punch=false, eligibility, auto=false, actor=7}={}) {
   const targets = [];
   const calls = [];
   const badge = load(root, "components/basket-allowance.tsx", {
@@ -34,15 +34,15 @@ async function render({employee=false, multi=false, preview=ok, status="ALLOWED"
     }},
   });
   const checkout = {
-    customer:{firstname:"A",lastname:"B"}, css_company_context:{companies:[],selected_company_id:1},
+    customer:{firstname:"A",lastname:"B"}, css_company_context:{companies:[],selected_company_id:1,selected_company_user_id:7},
     css_company_employee_configuration:{uses_employee:employee,multi_employee_basket:multi},
-    css_ordering_capabilities:{authenticated:true,company_context:true,company_active:true,can_checkout:true,can_submit_credit_order:credit},
+    css_ordering_capabilities:{authenticated:true,company_context:true,company_active:true,can_checkout:true,can_submit_credit_order:credit,can_auto_approve_credit_order:auto,company_id:1,company_user_id:actor},
     customerCart:{id:"cart",total_quantity:2,available_payment_methods:[{code:"companycredit",title:"Credit"}],
       shipping_addresses:[{street:[],selected_shipping_method:{carrier_title:"Delivery"}}],
       itemsV2:{items:[{uid:"row", quantity:2,product:{name:"Gloves",sku:"parent",allowance_product_id:11},
         configured_variant:{sku:"A1117H"},css_kit:{parent_kit_product_id:1912},
         css_employee:employee ? {employee_id:8,employee_name:"Lee"} : null}]},
-      css_purchase_eligibility:{approval_status:status,items:[{logical_product_id:1912,has_active_restriction:true,
+      css_purchase_eligibility:eligibility ?? {approval_status:status,items:[{logical_product_id:1912,has_active_restriction:true,
         allowed_quantity:10,purchased_quantity:0,remaining_quantity:2,requested_quantity:2}]},
     },
   };
@@ -98,4 +98,37 @@ test("Approval notice, native checkout restriction and PunchOut redirect survive
   assert.match((await render({status:"APPROVAL_REQUIRED",credit:true})).html,/Company approval required.*Submit for approval/);
   assert.match((await render({status:"APPROVAL_REQUIRED"})).html,/type="submit" disabled/);
   await assert.rejects(render({employee:true,punch:true}),/redirect/);
+});
+
+const missing = {
+  approval_status:"APPROVAL_REQUIRED",
+  approval_reasons:[{code:"NO_ALLOWANCE",label:"Mersea gloves",product_id:1912,requested:2}],
+  items:[{logical_product_id:1912,requested_quantity:2,has_active_restriction:false,
+    status:"APPROVAL_REQUIRED",reason:"NO_ACTIVE_RESTRICTION"}],
+};
+
+test("own credit auto-approval skips only absent limits in the payment preview",async()=>{
+  const {html}=await render({credit:true,auto:true,eligibility:missing});
+  assert.doesNotMatch(html,/Company approval required|Submit for approval|No purchase allowance assigned/);
+  assert.match(html,/Submit order/);
+  assert.equal(missing.approval_status,"APPROVAL_REQUIRED");
+  for(const overrides of [{auto:false},{actor:8},{credit:false}]){
+    const result=await render({credit:true,auto:true,eligibility:missing,...overrides});
+    assert.match(result.html,/Company approval required/);
+    if(overrides.credit===false)assert.match(result.html,/type="submit" disabled/);
+    else assert.match(result.html,/Submit for approval/);
+  }
+});
+
+test("policy, thresholds, active limits and incomplete evidence still require review",async()=>{
+  for(const eligibility of [
+    ...["COMPANY_POLICY","VALUE_THRESHOLD","UNVERIFIED","MAIN_LIMIT","SHORT_TERM"].map(code=>({...missing,approval_reasons:[{code}]})),
+    {...missing,approval_reasons:undefined}, {...missing,approval_reasons:[]},
+    {...missing,approval_reasons:[{...missing.approval_reasons[0],product_id:88}]},
+    {...missing,items:[...missing.items,{...missing.items[0],logical_product_id:77,has_active_restriction:true,reason:"QUANTITY_LIMIT_EXCEEDED"}]},
+  ]){
+    const {html}=await render({credit:true,auto:true,eligibility});
+    assert.match(html,/Company approval required/);
+    assert.match(html,/Submit for approval/);
+  }
 });
