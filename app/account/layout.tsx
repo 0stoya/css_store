@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { getCustomerContext } from "@/lib/magento/context";
 import { getCreditOrderScopeCount } from "@/lib/magento/credit-orders";
 import { getLatestCompanyOrderDate, hasCompanyOrderPlacedToday } from "@/lib/magento/orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 
 async function ReadyBadge({ token, company, actor }: { token: string; company: number; actor: number }) {
   const orders = await getReadyToPlace(token, company, actor).catch(error => {
@@ -20,7 +20,7 @@ async function ReadyBadge({ token, company, actor }: { token: string; company: n
 }
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const [ctx, approvalCount, poCount, latestSalesOrderDate] = await Promise.all([
     getCustomerContext(token),
     getCreditOrderScopeCount(token, "APPROVAL"),

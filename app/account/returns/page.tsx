@@ -1,6 +1,6 @@
 import { getCustomerContext } from "@/lib/magento/context";
 import { getReturnsConfiguration } from "@/lib/magento/returns";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { submitReturnRequestAction } from "./actions";
 
 export const metadata = { title: "Returns" };
@@ -10,7 +10,7 @@ export default async function ReturnsPage({
 }: {
   searchParams: Promise<{ error?: string; notice?: string; order?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const [ctx, configuration, params] = await Promise.all([
     getCustomerContext(token),
     getReturnsConfiguration(token),

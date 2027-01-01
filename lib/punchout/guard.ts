@@ -7,7 +7,14 @@ export async function isReservedPunchOutCustomer(token: string) {
   const reserved = getReservedPunchOutCustomerIds();
   if (!reserved.length) return false;
   const current = await getCustomerContext(token);
-  return reserved.includes(current.css_company_context.customer_id ?? 0);
+  const id = current.css_company_context.customer_id;
+  if (!id || !Number.isSafeInteger(id) || id < 1) throw new Error("Cannot verify customer identity.");
+  return reserved.includes(id);
+}
+
+export async function isPunchOutShopping(token: string | null) {
+  if (token?.startsWith("cssimp1_")) return false;
+  return Boolean(await getPunchOutBrowserToken()) || Boolean(token && await isReservedPunchOutCustomer(token));
 }
 export async function assertNormalCheckoutSession() {
   // Enforce this from every server-side checkout action, not just the button.

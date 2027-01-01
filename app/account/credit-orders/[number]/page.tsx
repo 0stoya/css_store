@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { canUseCreditOrderScope, getCreditOrderForDisplay } from "@/lib/magento/credit-orders";
 import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { getCreditOrderPoReference } from "@/lib/magento/po-reference-policy";
 import {
   creditOrderActivityPresentation,
@@ -50,7 +50,7 @@ export default async function CreditOrderPage({
   params: Promise<{ number: string }>;
   searchParams: Promise<{ error?: string; notice?: string; from?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const [{ number }, messages] = await Promise.all([params, searchParams]);
   const [data, canApprove, canEnterPo] = await Promise.all([
     getCreditOrderForDisplay(token, number),

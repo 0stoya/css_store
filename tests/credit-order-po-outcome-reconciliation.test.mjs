@@ -54,7 +54,7 @@ function fixture({ mutation, readback } = {}) {
       addCreditOrderComment: async () => {},
       performCreditOrderAction: async () => {},
     },
-    "@/lib/session": { requireCustomerToken: async () => "customer-token" },
+    "@/lib/account-session": { requireAccountToken: async () => "customer-token" },
   });
   return { actions, paths, reads: () => reads };
 }

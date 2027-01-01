@@ -11,7 +11,7 @@ import {
   type CreditOrderScope,
 } from "@/lib/magento/credit-orders";
 import { getCreditOrderCreatorLabels } from "@/lib/magento/credit-order-creators";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { formatCreditOrderDateTime, readableCreditOrderStatus } from "./presentation";
 import { CreditOrderCreatorName } from "./creator-name";
 import styles from "./credit-orders.module.css";
@@ -55,7 +55,7 @@ export default async function CreditOrdersPage({
 }: {
   searchParams: Promise<{ scope?: string; page?: string; error?: string; notice?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const params = await searchParams;
   const requested = requestedScope(params.scope);
   const page = positivePage(params.page);

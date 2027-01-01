@@ -9,7 +9,7 @@ import {
   deleteRepeatOrderListItem,
   updateRepeatOrderList,
 } from "@/lib/magento/repeat-orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
 
 function errorMessage(error: unknown) {
@@ -39,7 +39,7 @@ function warningSummary(result: {
 }
 
 export async function createRepeatOrderListAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const name = String(formData.get("name") || "").trim();
   const description = String(formData.get("description") || "").trim();
   if (!name) redirectWith("error", "Enter a repeat-list name.");
@@ -53,7 +53,7 @@ export async function createRepeatOrderListAction(formData: FormData) {
 }
 
 export async function updateRepeatOrderListAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   let listId: number;
   try {
     listId = positiveId(formData.get("list_id"), "repeat-list ID");
@@ -73,7 +73,7 @@ export async function updateRepeatOrderListAction(formData: FormData) {
 }
 
 export async function deleteRepeatOrderListAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   try {
     const listId = positiveId(formData.get("list_id"), "repeat-list ID");
     await deleteRepeatOrderList(token, listId);
@@ -84,7 +84,7 @@ export async function deleteRepeatOrderListAction(formData: FormData) {
 }
 
 export async function deleteRepeatOrderListItemAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   try {
     const listId = positiveId(formData.get("list_id"), "repeat-list ID");
     const itemId = positiveId(formData.get("delete_item_id"), "repeat-list item ID");
@@ -96,7 +96,7 @@ export async function deleteRepeatOrderListItemAction(formData: FormData) {
 }
 
 export async function addRepeatOrderListToCartAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   let listId: number;
   try {
     listId = positiveId(formData.get("list_id"), "repeat-list ID");

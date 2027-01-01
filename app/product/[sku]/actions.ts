@@ -11,6 +11,7 @@ import {
 } from "@/lib/magento/cart";
 import { getEmployeeOrdering } from "@/lib/magento/employee";
 import { getProduct, type ConfigurableVariant, type ProductConfiguration } from "@/lib/magento/product";
+import { requireAccountToken } from "@/lib/account-session";
 import { getRepeatOrderLists, saveGroupedRepeatOrderListItem } from "@/lib/magento/repeat-orders";
 import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertEmployeeCatalogueProduct, assignSelectedCatalogueEmployeeToBasket, getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
@@ -229,7 +230,7 @@ export async function addProductToCartAction(formData: FormData) {
 
 export async function saveProductToRepeatListAction(formData: FormData) {
   const go: (path: string) => never = await getStoreRedirect(redirect);
-  const token = await requireCustomerToken(formData);
+  const token = await requireAccountToken(formData);
   if (token.startsWith("cssimp1_")) throw new Error("Repeat lists are unavailable in delegated shopping.");
   const sku = String(formData.get("product_sku") || "").trim();
   if (!sku) go("/catalogue");

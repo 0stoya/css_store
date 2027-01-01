@@ -3,7 +3,7 @@ import { ArrowRight, FileText, PackageCheck } from "lucide-react";
 import { CataloguePagination } from "@/components/catalogue-pagination";
 import { getCustomerContext } from "@/lib/magento/context";
 import { getReadyToPlace } from "@/lib/magento/ready-to-place";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { formatCreditOrderDateTime } from "../presentation";
 import styles from "../credit-orders.module.css";
 
@@ -12,7 +12,7 @@ const pageSize = 10;
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
 export default async function ReadyPage({ searchParams }: { searchParams: Promise<{page?: string}> }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const { css_company_context: context } = await getCustomerContext(token);
   const selected = context.companies.find(c => c.selected && c.active && c.company_id === context.selected_company_id);
   const orders = selected ? await getReadyToPlace(token, selected.company_id, selected.company_user_id) : null;

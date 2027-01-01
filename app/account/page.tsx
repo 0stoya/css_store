@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Building2, ShoppingBasket, ShoppingBag } from "lucide-react";
 import { getCustomerContext } from "@/lib/magento/context";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 
 export const metadata = { title: "Account" };
 
@@ -10,7 +10,7 @@ export default async function AccountPage({
 }: {
   searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const [ctx, messages] = await Promise.all([
     getCustomerContext(token),
     searchParams,

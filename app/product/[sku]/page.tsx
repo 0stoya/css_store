@@ -1,3 +1,4 @@
+import { isPunchOutShopping } from "@/lib/punchout/guard";
 import { AllowanceInfo } from "@/components/allowance-info";
 import { buyerAllowancePreview } from "@/lib/magento/buyer-allowance";
 import { EmployeeAllowancePanel } from "@/components/employee-allowance-panel";
@@ -58,7 +59,8 @@ export default async function ProductPage({
     const policy = await getEmployeeCataloguePolicy(token, mode.companyId, selected.employeeId);
     if (policy.catalogueScope === "EXPLICIT_SKUS" && !policy.skus.includes(sku)) notFound();
   }
-  const pdp = await getPdpPageContext(token, sku);
+  const allowRepeatLists = !scope && !await isPunchOutShopping(token);
+  const pdp = await getPdpPageContext(token, sku, allowRepeatLists);
   const { product, selectedCompany, customerName, employeeOrderingBlocked, repeatLists, storefrontPolicy } = pdp;
   // Only present the signed shopping beneficiary in Employee Catalogue mode.
   // All ordinary company modes preserve the complete existing Employee picker.
@@ -314,7 +316,7 @@ export default async function ProductPage({
             {mode ? "Employee selected before browsing; the Employee's Purchase Controls are checked in the basket and checkout." : "Employee selection happens at the start of checkout."}
           </p> : null}
 
-          {!token.startsWith("cssimp1_") ? <section className="repeat-save-card starter-kit-repeat-card stack">
+          {allowRepeatLists ? <section className="repeat-save-card starter-kit-repeat-card stack">
             <div className="pdp-repeat-heading">
               <Repeat2 size={19} aria-hidden="true"/>
               <div>

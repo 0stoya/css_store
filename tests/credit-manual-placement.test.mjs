@@ -14,7 +14,7 @@ async function attempt(action, overrides = {}, result = {}) {
       redirect(url) { throw Object.assign(new Error("redirect"), { url }); },
       unstable_rethrow(error) { if (error.url) throw error; },
     },
-    "@/lib/session": { requireCustomerToken: async () => "customer" },
+    "@/lib/account-session": { requireAccountToken: async () => "customer" },
     "@/lib/magento/credit-orders": {
       getCreditOrder: async () => ({
         css_company_context: { selected_company_id: 10, selected_company_user_id: 20 },

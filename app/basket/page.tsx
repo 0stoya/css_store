@@ -15,6 +15,7 @@ import type { CartMoney } from "@/lib/magento/cart";
 import { requireCustomerToken } from "@/lib/session";
 import { getDelegationScope } from "@/lib/delegation-session";
 import { StoreActionScope } from "@/components/store-action-scope";
+import { canReturnPurchaseDecision } from "@/lib/punchout/order-message";
 import { getActivePunchOutSession } from "@/lib/punchout/active-session";
 import { isReservedPunchOutCustomer } from "@/lib/punchout/guard";
 import {
@@ -125,7 +126,7 @@ export default async function BasketPage({
       </section> : <BasketEditing key={JSON.stringify(items.map(item => item.uid))}><div className="basket-layout basket-production-layout">
         <BasketImageProvider skus={fallbackSkus}>
           <section className="basket-lines" aria-label="Basket items">
-            <ApprovalSummary view={approval}/>
+            {!punchout && !punchoutPrincipal && <ApprovalSummary view={approval}/>}
             {items.map((item) => {
             const assignedId = employeeId(item);
             const variantUnverified = unverifiedItems.has(item.uid);
@@ -223,8 +224,10 @@ export default async function BasketPage({
                 </button>
               </> : preview?.error || exceedsAllowance ? (
                 <p className="error" role="alert">{preview?.error || "Reduce the highlighted quantities before checkout."}</p>
+              ) : punchout && !canReturnPurchaseDecision(cart.css_purchase_eligibility) ? (
+                <p className="error" role="alert">This basket can’t be returned. Check that all products are permitted by your company.</p>
               ) : punchout ? <>
-                <p className="muted small">Review your basket, then return it to your purchasing system for approval.</p>
+                <p className="muted small">Your purchasing system handles approval. Returning this basket won’t place an order here.</p>
                 <form method="POST" action="/api/punchout/return">
                   <button className="button" type="submit">Return basket to purchasing system <ArrowRight size={18} aria-hidden="true"/></button>
                 </form>

@@ -2,7 +2,7 @@ import Link from "@/components/store-link";
 import { ArrowRight, CircleCheckBig, Clock3 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { getCustomerContext } from "@/lib/magento/context";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 
 export const metadata = { title: "Order confirmation" };
 
@@ -19,7 +19,7 @@ export default async function ConfirmationPage({
     placed?: string;
   }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const delegated = token.startsWith("cssimp1_");
   const [ctx, result] = await Promise.all([getCustomerContext(token), searchParams]);
   const selectedCompany = ctx.css_company_context.companies.find((company) => company.selected) || null;

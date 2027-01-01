@@ -43,6 +43,17 @@ function decimal(value: number) {
   if (!Number.isFinite(value)) throw new Error("Invalid money/quantity value.");
   return String(Number(value.toFixed(6)));
 }
+// A cXML requisition goes back to the buyer for approval. It cannot place an order.
+export function canReturnPurchaseDecision(eligibility: CartSnapshot["css_purchase_eligibility"]) {
+  if (!eligibility) return false;
+  const { approval_status: status, items } = eligibility;
+  if (status !== "ALLOWED" && status !== "APPROVAL_REQUIRED") return false;
+  // Older ALLOWED snapshots can contain just the aggregate decision.
+  if (items === undefined) return status === "ALLOWED";
+  if (!Array.isArray(items) || (status === "APPROVAL_REQUIRED" && !items.length)) return false;
+  return items.every(item => item?.status === "ALLOWED" || item?.status === "APPROVAL_REQUIRED");
+}
+
 export function buildPunchOutOrderMessage(input: {
   cart: CartSnapshot; session: PunchOutSession; profile: PunchOutProfile;
   timestamp: string; payloadId: string;
@@ -54,7 +65,7 @@ export function buildPunchOutOrderMessage(input: {
     // Cart-level discounts cannot simply be left out or fabricated as a line price.
     throw new Error("A verified line-level company-discount mapping is required before PunchOut return.");
   }
-  if (input.cart.css_purchase_eligibility?.approval_status !== "ALLOWED") {
+  if (!canReturnPurchaseDecision(input.cart.css_purchase_eligibility)) {
     throw new Error("The Magento/Fluid basket is not eligible for PunchOut return.");
   }
   const lines = input.cart.itemsV2.items.map((item) => punchOutLine(item, input.profile));

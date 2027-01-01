@@ -2,7 +2,7 @@
 
 import { redirect, unstable_rethrow } from "next/navigation";
 import { submitReturnRequest } from "@/lib/magento/returns";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 
 function errorMessage(error: unknown) {
   unstable_rethrow(error);
@@ -14,7 +14,7 @@ function redirectWith(kind: "error" | "notice", message: string): never {
 }
 
 export async function submitReturnRequestAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const order = String(formData.get("order") || "").trim();
   const email = String(formData.get("email") || "").trim();
   const telephone = String(formData.get("telephone") || "").trim();
