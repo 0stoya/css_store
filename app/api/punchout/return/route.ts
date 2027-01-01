@@ -37,9 +37,15 @@ export async function POST(request: NextRequest) {
       cart, session, profile, payloadId: randomUUID() + "@css-store",
       timestamp: new Date().toISOString(),
     });
+    let digest: string | undefined;
+    if (process.env.PUNCHOUT_INBOUND_ENABLED==="1" && profile.deploymentMode==="test" && profile.inboundShipTo && profile.revision) {
+      const { basketDigest } = await import("@/lib/punchout/inbound");
+      const { punchOutLine } = await import("@/lib/punchout/order-message");
+      digest = basketDigest(cart.itemsV2.items.map(item=>punchOutLine(item, profile)));
+    }
     // Consume return exactly once. Do not create any Magento/Fluid order.
     const db = new PunchOutSessionStore(config.sessionDbPath);
-    try { db.markReturned(browserToken); } finally { db.close(); }
+    try { db.markReturned(browserToken, Date.now(), digest); } finally { db.close(); }
     const url = new URL(callback);
     const encoded = profile.browserFormField === "cXML-base64" ? Buffer.from(payload, "utf8").toString("base64") : payload;
     const page = [

@@ -45,7 +45,7 @@ function credential(parent: XmlNode, label: string) {
   return { domain, identity: nodeText(oneChild(node, "Identity"), label + " identity"), node };
 }
 
-export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): PunchOutSetupRequest {
+function documentRoot(xml: string, maxBodyBytes: number, order = false) {
   if (!xml.trim()) throw new PunchOutCxmlError("cXML request body is empty.");
   if (Buffer.byteLength(xml, "utf8") > maxBodyBytes) throw new PunchOutCxmlError("cXML request body is too large.");
 
@@ -55,14 +55,17 @@ export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): P
   const parser = new SaxesParser({ xmlns: false });
 
   parser.on("doctype", (doctype) => {
-    if (doctype.includes("[") || /<!ENTITY/i.test(doctype)) {
+    if (order || doctype.includes("[") || /<!ENTITY/i.test(doctype)) {
       throw new PunchOutCxmlError("Internal DTD/entity declarations are not accepted.");
     }
   });
   parser.on("opentag", (tag) => {
     nodeCount += 1;
-    if (nodeCount > 512) throw new PunchOutCxmlError("cXML document contains too many elements.");
+    if (nodeCount > (order ? 4096 : 512)) throw new PunchOutCxmlError("cXML document contains too many elements.");
     if (stack.length >= 32) throw new PunchOutCxmlError("cXML document is too deeply nested.");
+    if (order && (tag.name.includes(":") || Object.keys(tag.attributes).some(k=>k.includes(":") && k!=="xml:lang"))) {
+      throw new PunchOutCxmlError("Unexpected namespace.");
+    }
     const node: XmlNode = { name: localName(tag.name), attributes: attributes(tag), text: "", children: [] };
     const parent = stack[stack.length - 1];
     if (parent) parent.children.push(node); else roots.push(node);
@@ -80,7 +83,11 @@ export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): P
   }
 
   if (roots.length !== 1 || roots[0].name !== "cXML") throw new PunchOutCxmlError("Expected one cXML document root.");
-  const root = roots[0];
+  return roots[0];
+}
+
+export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): PunchOutSetupRequest {
+  const root = documentRoot(xml, maxBodyBytes);
   const header = oneChild(root, "Header");
   const setup = oneChild(oneChild(root, "Request"), "PunchOutSetupRequest");
   const from = credential(oneChild(header, "From"), "From");
@@ -146,4 +153,71 @@ export function buildPunchOutStatusResponse(input: {
     escapeXml(input.message),
     "</Status></Response></cXML>",
   ].join("");
+}
+
+// Narrow new-order contract. The buyer echoes its original SetupRequest payloadID
+// as requisitionID. Only the configured delivery site can be requested.
+export function parseInbound(xml: string, limit: number) {
+  const root = documentRoot(xml, limit, true);
+  function valid(ok: unknown) {
+    if (!ok) throw new PunchOutCxmlError("Unsupported purchase order.");
+  }
+  function only(n: XmlNode, tags: string[], attrs: string[] = []) {
+    valid(!n.text.trim() && n.children.every(c=>tags.includes(c.name)) &&
+      Object.keys(n.attributes).every(a=>attrs.includes(a)));
+  }
+  function leaf(n: XmlNode) {
+    valid(!n.children.length);
+    return nodeText(n,n.name);
+  }
+  function money(n: XmlNode) {
+    only(n,["Money"]);
+    const m=oneChild(n,"Money"), value=leaf(m);
+    valid(m.attributes.currency==="GBP" && /^\d{1,8}(\.\d{1,2})?$/.test(value));
+    return Number(value);
+  }
+  only(root,["Header","Request"],["version","payloadID","timestamp","lang"]);
+  const header=oneChild(root,"Header"), request=oneChild(root,"Request");
+  only(header,["From","To","Sender"]);
+  const identity=(name:string)=>{
+    const part=oneChild(header,name);
+    only(part,name==="Sender"?["Credential","UserAgent"]:["Credential"]);
+    const cred=credential(part,name);
+    only(cred.node,name==="Sender"?["Identity","SharedSecret"]:["Identity"],["domain"]);
+    return {identity:leaf(oneChild(cred.node,"Identity")),domain:cred.domain};
+  };
+  only(request,["OrderRequest"],["deploymentMode"]);
+  const order=oneChild(request,"OrderRequest");
+  only(order,["OrderRequestHeader","ItemOut"]);
+  const h=oneChild(order,"OrderRequestHeader");
+  only(h,["Total","ShipTo"],["orderID","orderDate","type","requisitionID"]);
+  const {orderID:po,requisitionID:ref,type,orderDate}=h.attributes;
+  valid(type==="new" && !!po && /^[A-Z0-9][A-Z0-9-]{0,15}$/.test(po) && po!=="0" &&
+    !!ref && ref.length<=512 && Number.isFinite(Date.parse(orderDate)));
+  const ship=oneChild(h,"ShipTo");
+  only(ship,["Address"]);
+  const address=oneChild(ship,"Address");
+  only(address,["Name"],["addressID"]);
+  if(address.children.length) leaf(oneChild(address,"Name"));
+  const seen=new Set<string>();
+  const items=order.children.filter(c=>c.name==="ItemOut");
+  valid(items.length && items.length<=250);
+  const lines=items.map(item=>{
+    only(item,["ItemID","ItemDetail"],["lineNumber","quantity"]);
+    const {lineNumber,quantity}=item.attributes;
+    valid(!!lineNumber && /^[1-9]\d{0,5}$/.test(lineNumber) && !seen.has(lineNumber) &&
+      !!quantity && /^[1-9]\d{0,4}$/.test(quantity));
+    seen.add(lineNumber);
+    const id=oneChild(item,"ItemID"), detail=oneChild(item,"ItemDetail");
+    only(id,["SupplierPartID"]);
+    only(detail,["UnitPrice","Description","UnitOfMeasure","Classification"]);
+    return {supplierPartId:leaf(oneChild(id,"SupplierPartID")),quantity:Number(quantity),
+      unitPrice:money(oneChild(detail,"UnitPrice")),currency:"GBP",uom:leaf(oneChild(detail,"UnitOfMeasure"))};
+  });
+  const total=Math.round(money(oneChild(h,"Total"))*100);
+  valid(total>0 && total===lines.reduce((sum,l)=>sum+Math.round(l.unitPrice*100)*l.quantity,0));
+  return {po,ref,lines,total,site:address.attributes.addressID,mode:request.attributes.deploymentMode,
+    payload:root.attributes.payloadID,time:root.attributes.timestamp,
+    from:identity("From"),to:identity("To"),sender:identity("Sender"),
+    secret:leaf(oneChild(oneChild(oneChild(header,"Sender"),"Credential"),"SharedSecret"))};
 }
