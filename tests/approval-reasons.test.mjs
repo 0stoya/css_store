@@ -55,3 +55,18 @@ test("malformed preview keeps the approval notice without exposing the payload",
   assert.match(html, /Company approval required/);
   assert.doesNotMatch(html, /unknown/);
 });
+
+test("checkout and submitted requests explain item approval without diagnosing the buyer's setup", () => {
+  const rows = [{code: "NO_ALLOWANCE", label: "Fleece 3XL", requested: 1}];
+  const eligibility = {approval_status: "APPROVAL_REQUIRED", items: [], approval_reasons: rows};
+  const evidence = reasonModule.submittedReasons([event({reasons: JSON.stringify(rows)})], 50, 10, 38);
+  for (const element of [
+    React.createElement(ApprovalSummary, {view: view.purchaseAllowanceView(eligibility, [])}),
+    React.createElement(reasonModule.ApprovalReasons, {evidence}),
+  ]) {
+    const html = renderToStaticMarkup(element);
+    assert.match(html, /Your company requires approval for this item\./);
+    assert.match(html, /Fleece 3XL/);
+    assert.doesNotMatch(html, /No purchase allowance assigned|over the limit/);
+  }
+});
