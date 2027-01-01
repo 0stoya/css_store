@@ -62,9 +62,9 @@ export function simulator({origin=local,secret=token(),access=token(),send=fetch
       check(req.headers.host===new URL(origin).host);
       if(req.method==="GET" && req.url===prefix) {
         return reply(200,`<h1>Start a requisition</h1>
-<p>${mos?"Use a fresh private window. Choose any permitted products and quantities. Return your basket here for validation. No order will be placed.":"Exercise Store cXML and SQLite with a sample basket. No connection to Magento."}</p>
+<p>${mos?"Use a fresh private window. Choose any permitted products and quantities. Return your basket here for validation. A configured MOS worker may process approved test POs.":"Exercise Store cXML and SQLite with a sample basket. No connection to Magento."}</p>
 <form method="post" action="${prefix}launch" autocomplete="off">
-${mos?'<label>Operator code<input type="password" required name="access" maxlength="64"></label>':
+${mos?'<label>Procurement ID<input name="user" placeholder="test-buyer" maxlength="64" pattern="[A-Za-z0-9_\\-]+"></label><label>Operator code<input type="password" required name="access" maxlength="64"></label>':
 '<label>Safety gloves · £2.89<input name="qty" type="number" value="2" required min="1" max="100"></label><p>+ 1 Polo XL · £11.10</p>'}
 <button>${mos?"Open MOS catalogue →":"Run round trip →"}</button></form>`);
       }
@@ -121,7 +121,8 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
         }
         stage="Setup";
         const lab=mos?null:await import("./fixture.mjs");
-        const request=setup(secret,mos?origin+prefix+"return":lab.callback);
+        check(form.getAll("user").length<=1);
+        const request=setup(secret,mos?origin+prefix+"return":lab.callback,mos?form.get("user")||"":"");
         const state={cookie:request.cookie,id:request.id,field,expires:Date.now()+1800000};
         if(mos) {
           state.binding=token();
