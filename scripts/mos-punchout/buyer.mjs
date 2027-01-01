@@ -107,3 +107,26 @@ export function receive(form,pending) {
   };
   return {rows,total:total.text,receipt};
 }
+
+// Build from the validated receipt kept in the operator's session, never posted lines.
+export function purchaseOrder(secret,ref,data,po) {
+  check(/^MOS-[A-F0-9]{12}$/.test(po));
+  const stamp=new Date().toISOString();
+  const header=setup(secret,callbackPlaceholder).xml.split("<Request")[0];
+  const lines=data.rows.map(([sku,name,qty,unit,price],i)=>
+    '<ItemOut quantity="'+escape(qty)+'" lineNumber="'+(i+1)+'"><ItemID><SupplierPartID>'+
+    escape(sku)+'</SupplierPartID></ItemID><ItemDetail><UnitPrice><Money currency="GBP">'+
+    escape(price)+'</Money></UnitPrice><Description xml:lang="en">'+escape(name)+
+    '</Description><UnitOfMeasure>'+escape(unit)+'</UnitOfMeasure></ItemDetail></ItemOut>').join("");
+  return header+'<Request deploymentMode="test"><OrderRequest><OrderRequestHeader orderID="'+po+
+    '" type="new" orderDate="'+stamp+'" requisitionID="'+escape(ref)+'"><Total><Money currency="GBP">'+
+    escape(data.total)+'</Money></Total><ShipTo><Address addressID="MOS-DELIVERY"><Name xml:lang="en">MOS test site</Name>'+
+    '</Address></ShipTo></OrderRequestHeader>'+lines+'</OrderRequest></Request></cXML>';
+}
+const callbackPlaceholder="https://buyer.example.test/unused";
+
+export function receiptStatus(xml) {
+  const status=one(parse(xml),"Response","Status");
+  check(status.attributes.code==="200" && ["TEST","DUPLICATE"].includes(status.attributes.text));
+  return status.attributes.text;
+}

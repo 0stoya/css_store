@@ -1,7 +1,7 @@
 import {createServer} from "node:http";
 import {randomBytes,timingSafeEqual} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {check,escape,setup,startPage,receive} from "./buyer.mjs";
+import {check,escape,setup,startPage,receive,purchaseOrder,receiptStatus} from "./buyer.mjs";
 
 const prefix="/_mos-buyer/";
 const local="http://127.0.0.1:3186";
@@ -25,7 +25,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 8px
 th{background:#eff7fc}td:last-child,th:last-child{text-align:right}
 strong{font-size:26px}label{min-width:0}
 </style><main><header><b>CSS &nbsp; / &nbsp; PunchOut buyer</b><small>${label}</small></header>
-<section>${content}</section><p>Test requisition only · No purchase order submission</p></main></html>`;
+<section>${content}</section><p>Test mode · No sales order or OGL export</p></main></html>`;
 }
 
 async function limited(stream,limit) {
@@ -39,14 +39,16 @@ async function limited(stream,limit) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export function simulator({origin=local,secret=token(),access=token(),send=fetch,onReceipt=()=>{}}={}) {
+export function simulator({origin=local,secret=token(),access=token(),send=fetch,sendOrder,onReceipt=()=>{}}={}) {
   const mos=origin!==local;
   if(mos) {
     check(/^https:\/\/(?:demo|mos|demo-store|store-demo|mos-store|store-mos)\.(?:csscdn\.co\.uk|ostoya\.io)$/.test(origin)
       && origin!=="https://mos.ostoya.io" && /^[a-f0-9]{64}$/.test(secret) && /^[a-f0-9]{64}$/.test(access) && access!==secret);
   }
   const label=mos?"MOS • CONNECTED":"LOCAL • SIMULATED CART";
-  let pending;
+  let pending, decision;
+  const buttons=actions=>'<form method="post" action="'+prefix+'decision">'+
+    actions.map(([action,title])=>'<button name="action" value="'+action+'">'+title+'</button>').join("")+'</form>';
   const server=createServer(async(req,res)=>{
     res.setHeader("Cache-Control","no-store");
     res.setHeader("Content-Type","text/html; charset=utf-8");
@@ -68,6 +70,37 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
       }
       check(req.method==="POST" &&
         req.headers["content-type"]?.split(";")[0]==="application/x-www-form-urlencoded");
+      if(mos && sendOrder && req.url===prefix+"decision") {
+        const d=decision;
+        check(d && d.expires>Date.now() && req.headers.origin===origin &&
+          (req.headers.cookie||"").split(/; */).includes("__Secure-mosBuyer="+d.binding));
+        const form=new URLSearchParams(await limited(req,512));
+        check(form.size===1 && decision===d && d.expires>Date.now());
+        const action=form.get("action");
+        if(action==="reject" && d.state==="review") {
+          decision=undefined;
+          return reply(200,"<h1>Requisition rejected</h1><p>No PO sent.</p>"+back);
+        }
+        if(action==="approve" && d.state==="review") {
+          d.po="MOS-"+token().slice(0,12).toUpperCase();
+          d.state="approved";
+          return reply(200,"<h1>Approved · "+d.po+"</h1><p>MOS-DELIVERY · £"+escape(d.data.total)+
+            "</p>"+buttons([["send","Send test PO to Magento"]]));
+        }
+        check((action==="send" && d.state==="approved") || (action==="resend" && d.state==="sent"));
+        d.state="sending";
+        const retry=buttons([["resend","Resend same PO"]]);
+        try {
+          const xml=purchaseOrder(secret,d.id,d.data,d.po);
+          const response=await sendOrder({method:"POST",redirect:"error",headers:{"Content-Type":"text/xml"},
+            body:xml,signal:AbortSignal.timeout(15000)});
+          check(response.status===200);
+          const result=receiptStatus(await limited(response.body,65536));
+          return reply(200,"<h1>"+d.po+" · "+result+"</h1><p>Check Incoming orders for one test receipt.</p>"+retry);
+        } catch {
+          return reply(502,"<h1>Receipt unconfirmed</h1><p>Check "+d.po+" in Admin before retrying.</p>"+retry);
+        } finally {d.state="sent";}
+      }
       const launch=req.url===prefix+"launch";
       check(launch || (mos && req.url===prefix+"return"));
       const bound=pending;
@@ -84,7 +117,7 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
         if(mos) {
           const supplied=Buffer.from(form.get("access")||"");
           check(supplied.length===64 && timingSafeEqual(supplied,Buffer.from(access)));
-          if(pending && pending.expires>Date.now()) return reply(409,"<h1>Session in progress</h1>"+back);
+          if((decision && decision.expires>Date.now()) || (pending && pending.expires>Date.now())) return reply(409,"<h1>Session in progress</h1>"+back);
         }
         stage="Setup";
         const lab=mos?null:await import("./fixture.mjs");
@@ -109,14 +142,16 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
         data=receive(form,bound);
         pending=undefined;
         onReceipt(data.receipt);
-        res.setHeader("Set-Cookie","__Secure-mosBuyer=; Path="+prefix+"; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
+        if(sendOrder) decision={binding:bound.binding,id:bound.id,expires:bound.expires,data,state:"review"};
+        else res.setHeader("Set-Cookie","__Secure-mosBuyer=; Path="+prefix+"; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
       }
       const quantities=data.receipt.units.map(({quantity,uom})=>escape(quantity)+" "+escape(uom)).join(" · ");
       const rows=data.rows.map(row=>"<tr>"+row.map(cell=>"<td>"+escape(cell)+"</td>").join("")+"</tr>").join("");
       reply(200,`<h1>Basket received</h1><p>Test mode, buyer cookie, request ID and GBP total matched.</p>
 <p><strong>${data.rows.length} ${data.rows.length===1?"line":"lines"} · ${quantities}</strong></p>
 <table><thead><tr><th>SKU</th><th>Product</th><th>Qty</th><th>UOM</th><th>Unit £</th></tr></thead>
-<tbody>${rows}</tbody></table><footer>${back}<strong>£${escape(data.total)}</strong></footer>`);
+<tbody>${rows}</tbody></table><footer>${back}<strong>£${escape(data.total)}</strong></footer>
+${mos && sendOrder ? buttons([["approve","Approve and generate PO"],["reject","Reject"]]) : ""}`);
     } catch {
       reply(400,"<h1>"+escape(stage)+" rejected</h1><p>Check the test profile and session. Failed or uncertain MOS launches stay locked for 30 minutes.</p>"+back);
     }
@@ -131,6 +166,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const options={};
   if(mode==="mos") {
     check(env.MOS_CONFIRM==="ISOLATED_TEST_ACCOUNT" && env.MOS_STORE_ORIGIN && env.MOS_SHARED_SECRET && env.MOS_OPERATOR_CODE);
+    if(env.MOS_INBOUND==="1") options.sendOrder=opts=>fetch("http://127.0.0.1:3187/api/punchout/orders",opts);
     Object.assign(options,{origin:env.MOS_STORE_ORIGIN,secret:env.MOS_SHARED_SECRET,access:env.MOS_OPERATOR_CODE});
   }
   simulator(options).listen(3186,"127.0.0.1",()=>console.log("Buyer simulator",mode,(options.origin||local)+prefix));

@@ -103,3 +103,68 @@ test("MOS validates arbitrary variants, quantities and mixed units without a pre
   assert.deepEqual(read(mixed.replace(">20.54<",">19.10<")).receipt.units,
     [{uom:"PR",quantity:"1.5"},{uom:"EA",quantity:"1"}]);
 });
+
+for(const reject of [true,false]) test("Inbound MOS decision reject="+reject,async t=>{
+  let request;
+  const receipts=[];
+  const pos=[];
+  const server=simulator({sendOrder:async opts=>{
+    pos.push(opts.body);
+    return new Response('<cXML payloadID="ack"><Response><Status code="200" text="'+(pos.length===1?"TEST":"DUPLICATE")+'"/></Response></cXML>');
+  },origin,secret,access,onReceipt:r=>receipts.push(r),send:async(url,options)=>{
+    assert.equal(url,origin+"/api/punchout/cxml");
+    assert.equal(options.redirect,"error");
+    request=options.body;
+    return new Response(response(origin));
+  }});
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>server.close());
+  const {request:post}=await import("node:http");
+  let cookie="";
+  function submit(route,form,source=origin) {
+    return new Promise((resolve,reject)=>{
+      const req=post({host:"127.0.0.1",port:server.address().port,path:"/_mos-buyer/"+route,method:"POST",
+        headers:{Cookie:cookie,Host:new URL(origin).host,Origin:source,"Content-Type":"application/x-www-form-urlencoded"}},res=>{
+        if(res.statusCode===303) cookie=res.headers["set-cookie"][0].split(";")[0];
+        res.resume();resolve(res.statusCode);
+      });
+      req.on("error",reject);
+      req.end(form.toString());
+    });
+  }
+  const login=new URLSearchParams({access});
+  assert.equal(await submit("launch",login,"https://invalid.test"),400);
+  assert.equal(await submit("launch","access=no"),400);
+  assert.equal(await submit("launch",login),303);
+  assert.equal(await submit("launch",login),409);
+  assert.ok(request.includes(origin+"/_mos-buyer/return"));
+  const basket=fixture({xml:request.replace(origin+"/_mos-buyer/return",callback)},secret,field);
+  assert.equal(await submit("return",basket,"https://invalid.test"),400);
+  const saved=cookie;
+  cookie="";
+  assert.equal(await submit("return",basket,"null"),400);
+  cookie=saved;
+  assert.deepEqual(receipts,[]);
+  assert.equal(await submit("return",basket,"null"),200);
+  assert.equal(await submit("return",basket),400);
+  assert.equal(await submit("decision","action=send"),400);
+  assert.equal(await submit("decision","action=approve","null"),400);
+  if(reject) {
+    assert.equal(await submit("decision","action=reject"),200);
+    assert.equal(await submit("decision","action=approve"),400);
+    assert.equal(pos.length,0);
+    return;
+  }
+  assert.equal(await submit("decision","action=approve"),200);
+  assert.equal(await submit("decision","action=send"),200);
+  assert.equal(await submit("decision","action=send"),400);
+  assert.equal(await submit("decision","action=resend"),200);
+  assert.equal(pos.length,2);
+  assert.match(pos[0],/deploymentMode="test"/);
+  assert.equal(pos[0].match(/orderID="(.*?)"/)[1],pos[1].match(/orderID="(.*?)"/)[1]);
+  assert.equal(receipts.length,1);
+  assert.deepEqual(receipts[0].units,[{uom:"EA",quantity:"3"}]);
+  assert.equal(receipts[0].lines,2);
+  assert.equal(receipts[0].total,"16.88");
+});
