@@ -19,12 +19,12 @@ export function partner(config:Config,o:Order) {
   return p;
 }
 
-export function envelope(config:Config,o:Order,p:Config["profiles"][number]) {
+export function envelope(config:Config,o:Order,p:Config["profiles"][number],requester?:string) {
   const key=config.assertion;
   if(!key) throw new Error("Missing signing configuration.");
   const body=JSON.stringify({company:p.companyId,partner:p.id,revision:p.revision,site:o.site,mode:o.mode,
     po:o.po,request:hash(o.ref),payload:hash(o.payload),total:o.total,
-    lines:o.lines.map(l=>[l.supplierPartId,l.quantity,Math.round(l.unitPrice*100),l.uom])});
+    lines:o.lines.map(l=>[l.supplierPartId,l.quantity,Math.round(l.unitPrice*100),l.uom]),requester});
   const time=Math.floor(Date.now()/1000), nonce=randomBytes(24).toString("hex");
   const message=["css-inbound-v1",key.issuer,key.audience,key.keyId,p.storeCode,time,nonce,hash(body)].join("\n");
   const sig=createSign("RSA-SHA256").update(message).sign(key.privateKeyPem,"base64");

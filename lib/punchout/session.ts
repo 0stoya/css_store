@@ -53,6 +53,9 @@ export class PunchOutSessionStore {
     this.db.exec("CREATE TABLE IF NOT EXISTS punchout_return_evidence (" +
       "partner TEXT NOT NULL, request_hash TEXT NOT NULL, revision INTEGER NOT NULL, company INTEGER NOT NULL, " +
       "digest TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(partner,request_hash))");
+    this.db.exec("CREATE TABLE IF NOT EXISTS punchout_return_actor (" +
+      "partner TEXT NOT NULL, request_hash TEXT NOT NULL, customer INTEGER NOT NULL, expires INTEGER NOT NULL," +
+      "PRIMARY KEY(partner,request_hash))");
     const hasRevision = () => this.db.prepare("PRAGMA table_info(punchout_session)").all().some(c=>c.name==="profile_revision");
     if (!hasRevision()) {
       this.db.exec("BEGIN IMMEDIATE");
@@ -144,6 +147,10 @@ export class PunchOutSessionStore {
     ).get(tokenHash(browserToken), nowMs) as Record<string, unknown> | undefined;
     return row ? toSession(row) : null;
   }
+  returnedCustomer(partner:string, requestHash:string) {
+    return (this.db.prepare("SELECT customer FROM punchout_return_actor WHERE partner=? AND request_hash=? AND expires>?")
+      .get(partner,requestHash,Date.now()) as {customer:number}|undefined)?.customer;
+  }
   matchesReturn(profile: PunchOutProfile, requestHash: string, digest: string, now = Date.now()) {
     return !!profile.revision && !!this.db.prepare(
       "SELECT 1 FROM punchout_return_evidence WHERE partner=? AND request_hash=? AND company=? AND revision=? AND digest=? AND expires>?"
@@ -160,6 +167,9 @@ export class PunchOutSessionStore {
       if (!row) throw new PunchOutSessionError("PunchOut session is unavailable.");
       if (digest) {
         if (!row.profile_revision || !/^[a-f0-9]{64}$/.test(digest)) throw new PunchOutSessionError("Invalid return.");
+        this.db.prepare("DELETE FROM punchout_return_actor WHERE expires<=?").run(nowMs);
+        this.db.prepare("INSERT INTO punchout_return_actor VALUES(?,?,?,?)").run(String(row.profile_id),
+          createHash("sha256").update(String(row.payload_id)).digest("hex"),Number(row.customer_id),nowMs+30*86400000);
         this.db.prepare("DELETE FROM punchout_return_evidence WHERE expires<=?").run(nowMs);
         this.db.prepare("INSERT INTO punchout_return_evidence VALUES(?,?,?,?,?,?)").run(
           String(row.profile_id), createHash("sha256").update(String(row.payload_id)).digest("hex"),

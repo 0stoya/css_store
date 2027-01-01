@@ -25,6 +25,10 @@ export async function runtimeConfig(env = process.env): Promise<PunchOutConfig> 
   if (!Array.isArray(profiles)) throw new Error("Invalid PunchOut registry.");
   if (!profiles.length) return {enabled:false};
   for (const p of profiles) {
+    if (p.buyerLinks?.length) {
+      if (p.customerIds!==undefined || !Array.isArray(p.mappedCustomerIds)) throw new Error("Ambiguous account pool.");
+      p.customerIds=p.mappedCustomerIds;
+    } else if (p.mappedCustomerIds!==undefined) throw new Error("Missing buyer mapping.");
     if (!/^[a-f0-9]{64}$/.test(p.digest) || !Number.isSafeInteger(p.revision) || p.revision < 1 ||
         p.priceTaxBasis !== "EX_VAT" || !Array.isArray(p.customerIds)) throw new Error("Invalid managed profile.");
   }
@@ -37,6 +41,14 @@ export async function runtimeConfig(env = process.env): Promise<PunchOutConfig> 
     profile.secretDigest = profiles[i].digest;
     profile.sharedSecret = "";
     profile.revision = profiles[i].revision;
+    const links=profiles[i].buyerLinks;
+    if (links !== undefined) {
+      if (!Array.isArray(links) || links.length>100 || links.some(link=>!link || typeof link.user!=="string" ||
+          !/^[A-Za-z0-9_-]{1,64}$/.test(link.user) || !profile.customerIds.includes(link.customer)) ||
+          new Set(links.map(l=>l.user)).size!==links.length || new Set(links.map(l=>l.customer)).size!==links.length)
+        throw new Error("Invalid buyer mapping.");
+      profile.buyerLinks=links;
+    }
     if (profiles[i].inboundShipTo) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(profiles[i].inboundShipTo)) throw new Error("Invalid site code.");
       profile.inboundShipTo = profiles[i].inboundShipTo;
