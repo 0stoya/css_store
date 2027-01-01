@@ -71,3 +71,12 @@ test("no environment fallback on outage or malformed managed reservation",async(
   await assert.rejects(managed(async()=>({})).managedReservation("shopper"));
   assert.equal(await managed(async()=>({css_punchout_reserved:true})).managedReservation("reserved"),true);
 });
+
+test("mapped accounts cannot silently become a legacy pool",async()=>{
+  const read=async p=>managed(async()=>({cssPunchOutRegistry:JSON.stringify([p])})).runtimeConfig(env);
+  const p={...profile,customerIds:undefined,mappedCustomerIds:[17],buyerLinks:[{user:"test-buyer",customer:17}]};
+  assert.equal((await read(p)).profiles[0].buyerLinks[0].customer,17);
+  await assert.rejects(read({...p,customerIds:[17]}));
+  await assert.rejects(read({...p,buyerLinks:[]}));
+  await assert.rejects(read({...p,buyerLinks:[{user:"test-buyer",customer:98}]}));
+});

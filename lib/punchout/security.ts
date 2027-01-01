@@ -53,8 +53,16 @@ export function validatePunchOutSetup(
   if (!Number.isFinite(timestamp) || Math.abs(timestamp - nowMs) > config.maxClockSkewSeconds * 1000) {
     throw new PunchOutValidationError("PunchOut timestamp is outside accepted window.");
   }
+  let profile=candidate;
+  if (candidate.buyerLinks?.length) {
+    const names=request.uniqueNames;
+    const link=names?.length===1 && candidate.buyerLinks.find(l=>l.user===names[0]);
+    if (!link || !candidate.customerIds.includes(link.customer))
+      throw new PunchOutValidationError("Unmapped procurement user.");
+    profile={...candidate,customerIds:[link.customer]};
+  }
   return {
-    profile: candidate,
+    profile,
     setup: {
       ...request,
       browserFormPost: validateBrowserFormPost(request.browserFormPost, candidate.allowedReturnHosts),

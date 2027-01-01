@@ -10,6 +10,7 @@ export type PunchOutSetupRequest = {
   sender: PunchOutCredential & { sharedSecret: string };
   operation: string;
   deploymentMode?: string;
+  uniqueNames?: string[];
   buyerCookie: string;
   browserFormPost: string;
 };
@@ -111,6 +112,8 @@ export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): P
     },
     deploymentMode: oneChild(root, "Request").attributes.deploymentMode,
     operation: setup.attributes.operation?.trim() || "",
+    uniqueNames: setup.children.filter(n=>n.name==="Extrinsic" && n.attributes.name==="UniqueName")
+      .map(n=>n.children.length ? "" : n.text),
     buyerCookie: nodeText(oneChild(setup, "BuyerCookie"), "BuyerCookie"),
     browserFormPost: nodeText(oneChild(oneChild(setup, "BrowserFormPost"), "URL"), "BrowserFormPost URL"),
   };

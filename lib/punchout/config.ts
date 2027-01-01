@@ -14,6 +14,7 @@ export type PunchOutProfile = {
   secretDigest?: string;
   revision?: number;
   inboundShipTo?: string;
+  buyerLinks?: { user: string; customer: number }[];
   companyId: number;
   storeCode: string;
   customerIds: number[];

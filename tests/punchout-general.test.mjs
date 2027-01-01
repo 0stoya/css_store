@@ -311,3 +311,22 @@ test("account pages, actions, SSO and shopping links enforce PunchOut isolation"
   assert.match(source("app/product/[sku]/actions.ts"), /await requireAccountToken\(formData\)/);
   assert.match(source("app/basket/page.tsx"), /!punchout && !punchoutPrincipal && <ApprovalSummary/);
 });
+
+test("UniqueName selects one reserved account after partner authentication, without pool fallback",()=>{
+  const p={...config.profiles[0],buyerLinks:[{user:"test-buyer",customer:102},{user:"second",customer:101}]};
+  const validate=(tags,id="a")=>security.validatePunchOutSetup(cxml.parsePunchOutSetupRequest(
+    xmlRequest(p,id).replace("<BuyerCookie>",tags+"<BuyerCookie>")),{...config,profiles:[p]},now);
+  const tag=u=>'<Extrinsic name="UniqueName">'+u+'</Extrinsic>';
+  for(const x of ["",tag("unknown"),tag("second")+tag("second"),tag("Test-buyer"),'<Extrinsic name="UserEmail">second</Extrinsic>'])
+    assert.throws(()=>validate(x));
+  const db=new session.PunchOutSessionStore(":memory:");
+  const create=(name,id)=>{
+    const v=validate(tag(name),id);
+    return db.create(v.setup,v.profile,config,now).customerId;
+  };
+  try {
+    assert.equal(create("test-buyer","one"),102);
+    assert.throws(()=>create("test-buyer","two"));
+    assert.equal(create("second","three"),101);
+  } finally {db.close();}
+});

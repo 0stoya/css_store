@@ -26,10 +26,16 @@ export async function POST(request:Request) {
     const p=partner(config,order);
     if(!p || order.mode!=="test") return reply(403,"Partner denied");
     const db=new PunchOutSessionStore(config.sessionDbPath);
+    let requester:string|undefined;
     try {
+      if(p.buyerLinks?.length) {
+        const customer=db.returnedCustomer(p.id,hash(order.ref));
+        requester=p.buyerLinks.find(l=>l.customer===customer)?.user;
+        if(!requester) return reply(409,"Unmapped returned basket");
+      }
       if(!db.matchesReturn(p,hash(order.ref),basketDigest(order.lines))) return reply(409,"Basket mismatch");
     } finally { db.close(); }
-    const {cssReceivePunchOutOrder:status}=await magentoGraphQL<{cssReceivePunchOutOrder:string}>(submit,envelope(config,order,p));
+    const {cssReceivePunchOutOrder:status}=await magentoGraphQL<{cssReceivePunchOutOrder:string}>(submit,envelope(config,order,p,requester));
     if(status==="CONFLICT") return reply(409,"Conflicting order");
     if(["TEST","DUPLICATE"].includes(status)) return reply(200,status);
   } catch { /* Never log cXML, credentials or GraphQL input. */ }
