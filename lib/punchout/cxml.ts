@@ -9,6 +9,7 @@ export type PunchOutSetupRequest = {
   to: PunchOutCredential;
   sender: PunchOutCredential & { sharedSecret: string };
   operation: string;
+  deploymentMode?: string;
   buyerCookie: string;
   browserFormPost: string;
 };
@@ -101,6 +102,7 @@ export function parsePunchOutSetupRequest(xml: string, maxBodyBytes = 262144): P
       identity: sender.identity,
       sharedSecret: nodeText(oneChild(sender.node, "SharedSecret"), "Sender SharedSecret"),
     },
+    deploymentMode: oneChild(root, "Request").attributes.deploymentMode,
     operation: setup.attributes.operation?.trim() || "",
     buyerCookie: nodeText(oneChild(setup, "BuyerCookie"), "BuyerCookie"),
     browserFormPost: nodeText(oneChild(oneChild(setup, "BrowserFormPost"), "URL"), "BrowserFormPost URL"),

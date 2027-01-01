@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { parsePunchOutSetupRequest, buildPunchOutSetupResponse, buildPunchOutStatusResponse, PunchOutCxmlError } from "@/lib/punchout/cxml";
-import { getPunchOutConfig } from "@/lib/punchout/config";
+import { runtimeConfig } from "@/lib/punchout/managed";
 import { PunchOutBodyTooLargeError, readBoundedTextBody } from "@/lib/punchout/http";
 import { PunchOutReplayError, PunchOutSessionError, PunchOutSessionStore } from "@/lib/punchout/session";
 import { PunchOutValidationError, validatePunchOutSetup } from "@/lib/punchout/security";
@@ -24,7 +24,7 @@ function errorResponse(status: number, text: string) {
 }
 export async function POST(request: NextRequest) {
   let config;
-  try { config = getPunchOutConfig(); } catch { return errorResponse(503, "Unavailable"); }
+  try { config = await runtimeConfig(); } catch { return errorResponse(503, "Unavailable"); }
   if (!config.enabled) return new NextResponse(null, {status: 404, headers: {"Cache-Control": "no-store"}});
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() || "";
   if (!TYPES.has(type)) return errorResponse(415, "Unsupported Media Type");

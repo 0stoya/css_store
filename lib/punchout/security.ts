@@ -8,10 +8,10 @@ export class PunchOutValidationError extends Error {
 function sameCredential(actual: PunchOutCredential, expected: PunchOutCredential) {
   return actual.domain === expected.domain && actual.identity === expected.identity;
 }
-function secretMatches(actual: string, expected: string) {
+function secretMatches(actual: string, expected: string, digest?: string) {
   return timingSafeEqual(
     createHash("sha256").update(actual, "utf8").digest(),
-    createHash("sha256").update(expected, "utf8").digest(),
+    digest ? Buffer.from(digest, "hex") : createHash("sha256").update(expected, "utf8").digest(),
   );
 }
 export function validateBrowserFormPost(value: string, allowedHosts: string[]) {
@@ -36,8 +36,11 @@ export function validatePunchOutSetup(
     sameCredential(request.to, p.credentials.to) &&
     sameCredential(request.sender, p.credentials.sender));
   // Only after exact Header identity matching may the one partner secret be checked.
-  if (!candidate || !secretMatches(request.sender.sharedSecret, candidate.sharedSecret)) {
+  if (!candidate || !secretMatches(request.sender.sharedSecret, candidate.sharedSecret, candidate.secretDigest)) {
     throw new PunchOutValidationError("Unrecognised PunchOut partner.");
+  }
+  if (candidate.revision && (request.deploymentMode ?? "production") !== candidate.deploymentMode) {
+    throw new PunchOutValidationError("Buyer deployment mode mismatch.");
   }
   if (request.operation !== "create" || !request.payloadId || request.payloadId.length > 512 ||
       /[\r\n]/.test(request.payloadId) || request.buyerCookie.length > 4096 || !request.buyerCookie) {

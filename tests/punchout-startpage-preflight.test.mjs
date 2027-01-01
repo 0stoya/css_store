@@ -75,7 +75,7 @@ function createStartPageHarness(authMode = "fluid_exchange") {
         assert.equal(token, browserToken);
       },
     },
-    "@/lib/punchout/config": {getPunchOutConfig: () => config},
+    "@/lib/punchout/managed": {runtimeConfig: async () => config},
     "@/lib/punchout/customer-session": {
       clearLeasedPunchOutCart: async () => calls.push("clear-cart"),
       verifyPunchOutCustomerToken: async () => calls.push("verify"),

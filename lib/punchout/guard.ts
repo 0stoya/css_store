@@ -4,6 +4,10 @@ import { getReservedPunchOutCustomerIds } from "@/lib/punchout/config";
 import { getPunchOutBrowserToken } from "@/lib/punchout/browser-session";
 
 export async function isReservedPunchOutCustomer(token: string) {
+  if (process.env.PUNCHOUT_CONFIG_SOURCE === "commerce" && !token.startsWith("cssimp1_")) {
+    const { managedReservation } = await import("@/lib/punchout/managed");
+    if (await managedReservation(token)) return true;
+  }
   const reserved = getReservedPunchOutCustomerIds();
   if (!reserved.length) return false;
   const current = await getCustomerContext(token);
