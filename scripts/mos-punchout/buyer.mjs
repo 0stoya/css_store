@@ -1,4 +1,4 @@
-import {randomUUID} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {SaxesParser} from "saxes";
 
 export function check(value) {
@@ -84,15 +84,26 @@ export function receive(form,pending) {
     !total.children.length && /^\d{1,14}\.\d{2}$/.test(total.text));
   const items=order.children.filter(n=>n.name==="ItemIn");
   check(items.length>0 && items.length<=250);
+  const quantities=new Map();
   let sum=0n;
   const rows=items.map(item=>{
     const detail=one(item,"ItemDetail"), price=one(detail,"UnitPrice","Money");
     const quantity=item.attributes.quantity;
     check(price.attributes.currency==="GBP" && !price.children.length && micros(quantity)>0n);
     sum+=micros(quantity)*micros(price.text);
+    const uom=value(detail,"UnitOfMeasure");
+    quantities.set(uom,(quantities.get(uom)??0n)+micros(quantity));
     return [value(item,"ItemID","SupplierPartID"),value(detail,"Description"),quantity,
-      value(detail,"UnitOfMeasure"),price.text];
+      uom,price.text];
   });
   check((sum+5000000000n)/10000000000n===BigInt(total.text.replace(".","")));
-  return {rows,total:total.text};
+  // Keep quantities separate for unlike units. Never persist buyer cookies or cXML.
+  const units=Array.from(quantities,([uom,n])=>({
+    uom, quantity:(n/1000000n).toString()+"."+String(n%1000000n).padStart(6,"0"),
+  })).map(({uom,quantity})=>({uom,quantity:quantity.replace(/0+$/,"").replace(/\.$/,"")}));
+  const receipt={
+    requestHash:createHash("sha256").update(pending.id).digest("hex"),
+    lines:rows.length,units,currency:"GBP",total:total.text,
+  };
+  return {rows,total:total.text,receipt};
 }

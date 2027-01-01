@@ -41,7 +41,8 @@ function response(host) {
 }
 test("MOS HTTP launch and single return with simulated Store transport",async t=>{
   let request;
-  const server=simulator({origin,secret,access,send:async(url,options)=>{
+  const receipts=[];
+  const server=simulator({origin,secret,access,onReceipt:r=>receipts.push(r),send:async(url,options)=>{
     assert.equal(url,origin+"/api/punchout/cxml");
     assert.equal(options.redirect,"error");
     request=options.body;
@@ -75,6 +76,30 @@ test("MOS HTTP launch and single return with simulated Store transport",async t=
   cookie="";
   assert.equal(await submit("return",basket,"null"),400);
   cookie=saved;
+  assert.deepEqual(receipts,[]);
   assert.equal(await submit("return",basket,"null"),200);
   assert.equal(await submit("return",basket),400);
+  assert.equal(receipts.length,1);
+  assert.deepEqual(receipts[0].units,[{uom:"EA",quantity:"3"}]);
+  assert.equal(receipts[0].lines,2);
+  assert.equal(receipts[0].total,"16.88");
+});
+
+test("MOS validates arbitrary variants, quantities and mixed units without a predefined basket",()=>{
+  const request=setup(secret,callback);
+  const state={...request,field,expires:Date.now()+10000};
+  const raw=fixture(request,secret,field).get(field);
+  const xml=raw.replace("DEMO-07","A800/07").replace("DEMO-P-XL","MLAC/3200/NV/XS/XTW041")
+    .replace(">11.1<",">14.76<").replace(">16.88<",">20.54<");
+  const read=text=>receive(new URLSearchParams({[field]:text}),state);
+  const {rows,receipt}=read(xml);
+  assert.equal(rows[1][0],"MLAC/3200/NV/XS/XTW041");
+  assert.equal(receipt.total,"20.54");
+  assert.equal(receipt.currency,"GBP");
+  assert.match(receipt.requestHash,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(receipt).includes(request.cookie));
+  const mixed=xml.replace('quantity="2"','quantity="1.5"').replace(">EA<",">PR<");
+  assert.throws(()=>read(mixed));
+  assert.deepEqual(read(mixed.replace(">20.54<",">19.10<")).receipt.units,
+    [{uom:"PR",quantity:"1.5"},{uom:"EA",quantity:"1"}]);
 });

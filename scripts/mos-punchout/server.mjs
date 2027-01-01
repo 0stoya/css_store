@@ -39,7 +39,7 @@ async function limited(stream,limit) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export function simulator({origin=local,secret=token(),access=token(),send=fetch}={}) {
+export function simulator({origin=local,secret=token(),access=token(),send=fetch,onReceipt=()=>{}}={}) {
   const mos=origin!==local;
   if(mos) {
     check(/^https:\/\/(?:demo|mos|demo-store|store-demo|mos-store|store-mos)\.(?:csscdn\.co\.uk|ostoya\.io)$/.test(origin)
@@ -60,7 +60,7 @@ export function simulator({origin=local,secret=token(),access=token(),send=fetch
       check(req.headers.host===new URL(origin).host);
       if(req.method==="GET" && req.url===prefix) {
         return reply(200,`<h1>Start a requisition</h1>
-<p>${mos?"Use a fresh private window. Open the MOS catalogue, select items and return the basket here.":"Exercise Store cXML and SQLite with a sample basket. No connection to Magento."}</p>
+<p>${mos?"Use a fresh private window. Choose any permitted products and quantities. Return your basket here for validation. No order will be placed.":"Exercise Store cXML and SQLite with a sample basket. No connection to Magento."}</p>
 <form method="post" action="${prefix}launch" autocomplete="off">
 ${mos?'<label>Operator code<input type="password" required name="access" maxlength="64"></label>':
 '<label>Safety gloves · £2.89<input name="qty" type="number" value="2" required min="1" max="100"></label><p>+ 1 Polo XL · £11.10</p>'}
@@ -70,6 +70,7 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
         req.headers["content-type"]?.split(";")[0]==="application/x-www-form-urlencoded");
       const launch=req.url===prefix+"launch";
       check(launch || (mos && req.url===prefix+"return"));
+      const bound=pending;
       if (launch) check(req.headers.origin===origin);
       else {
         // Store's no-referrer form may arrive with a literal null Origin.
@@ -104,12 +105,16 @@ ${mos?'<label>Operator code<input type="password" required name="access" maxleng
         data=receive(lab.fixture(request,secret,field,Number(form.get("qty"))),state);
       } else {
         stage="Basket validation";
-        data=receive(form,pending);
-        res.setHeader("Set-Cookie","__Secure-mosBuyer=; Path="+prefix+"; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
+        check(bound && bound===pending);
+        data=receive(form,bound);
         pending=undefined;
+        onReceipt(data.receipt);
+        res.setHeader("Set-Cookie","__Secure-mosBuyer=; Path="+prefix+"; Max-Age=0; Secure; HttpOnly; SameSite=Strict");
       }
+      const quantities=data.receipt.units.map(({quantity,uom})=>escape(quantity)+" "+escape(uom)).join(" · ");
       const rows=data.rows.map(row=>"<tr>"+row.map(cell=>"<td>"+escape(cell)+"</td>").join("")+"</tr>").join("");
       reply(200,`<h1>Basket received</h1><p>Test mode, buyer cookie, request ID and GBP total matched.</p>
+<p><strong>${data.rows.length} ${data.rows.length===1?"line":"lines"} · ${quantities}</strong></p>
 <table><thead><tr><th>SKU</th><th>Product</th><th>Qty</th><th>UOM</th><th>Unit £</th></tr></thead>
 <tbody>${rows}</tbody></table><footer>${back}<strong>£${escape(data.total)}</strong></footer>`);
     } catch {
