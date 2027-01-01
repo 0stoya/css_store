@@ -5,7 +5,7 @@ import {
   validateCompanyCustomerToken,
 } from "@/lib/magento/app-switch";
 import { setCustomerToken } from "@/lib/session";
-import { clearPunchOutBrowserToken } from "@/lib/punchout/browser-session";
+import { assertNormalCheckoutSession, isReservedPunchOutCustomer } from "@/lib/punchout/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,7 @@ function loginFailure() {
 }
 
 export async function GET(request: NextRequest) {
+  try { await assertNormalCheckoutSession(); } catch { return loginFailure(); }
   const code = request.nextUrl.searchParams.get("code");
   const verifier = await consumeAppSwitchState(request.nextUrl.searchParams.get("state"));
   if (!isAppSwitchValue(code) || !verifier) return loginFailure();
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   try {
     const token = await exchangeCustomerAppSwitch(code, "STORE", verifier);
     if (!(await validateCompanyCustomerToken(token))) return loginFailure();
-    await clearPunchOutBrowserToken();
+    if (await isReservedPunchOutCustomer(token)) return loginFailure();
     await setCustomerToken(token);
     return new NextResponse(null, {
       status: 303,

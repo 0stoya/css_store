@@ -1,3 +1,4 @@
+import { isPunchOutShopping } from "@/lib/punchout/guard";
 import { Search, Settings, UserRound } from "lucide-react";
 import { Suspense } from "react";
 import { AccountActionAttention } from "@/components/account-action-attention";
@@ -28,7 +29,8 @@ export async function SiteHeader({
   // from a role label or who can shop. Portal actions enforce their own ACL.
   const token = customerName ? await getCustomerToken() : null;
   const delegated = Boolean(token?.startsWith("cssimp1_"));
-  const canManage = token && !delegated ? await canManageSelectedCompany(token) : false;
+  const hideAccount = delegated || await isPunchOutShopping(token);
+  const canManage = token && !hideAccount ? await canManageSelectedCompany(token) : false;
 
   return <>
     <header className="site-header">
@@ -53,7 +55,7 @@ export async function SiteHeader({
           <Settings size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Manage</span>
         </a> : null}
-        {delegated ? null : customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
+        {hideAccount ? null : customerName ? <Link className="store-nav-link" href="/account" prefetch={false}>
           <UserRound size={16} strokeWidth={2.1} aria-hidden="true"/>
           <span>Account</span>
           <Suspense fallback={null}>

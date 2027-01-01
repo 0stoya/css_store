@@ -1,3 +1,5 @@
+import { isPunchOutShopping } from "@/lib/punchout/guard";
+import { getCustomerToken } from "@/lib/session";
 import Link from "next/link";
 
 const accreditationImages = [
@@ -41,7 +43,9 @@ function LinkedInIcon() {
   </svg>;
 }
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const token = await getCustomerToken();
+  const hideAccount = token?.startsWith("cssimp1_") || await isPunchOutShopping(token).catch(() => true);
   const year = new Date().getFullYear();
 
   return <footer className="site-footer">
@@ -55,7 +59,7 @@ export function SiteFooter() {
 
     <div className="footer-main">
       <div className="footer-grid">
-        <section className="footer-column">
+        {!hideAccount && <section className="footer-column">
           <h2>Customer support</h2>
           <nav aria-label="Customer support">
             <Link href="/account" prefetch={false}>My account</Link>
@@ -64,7 +68,7 @@ export function SiteFooter() {
             <Link href="/account/credit-orders" prefetch={false}>Credit orders</Link>
             <Link href="/account/returns" prefetch={false}>Returns</Link>
           </nav>
-        </section>
+        </section>}
 
         <section className="footer-column">
           <h2>Useful links</h2>

@@ -3,7 +3,7 @@ import { CalendarDays, ChevronDown, RotateCcw, ShoppingCart } from "lucide-react
 import { CataloguePagination } from "@/components/catalogue-pagination";
 import type { CartMoney } from "@/lib/magento/cart";
 import { getCompanyOrders, type CompanyOrderItem } from "@/lib/magento/orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { repeatOrderAction } from "./actions";
 import styles from "./orders.module.css";
 
@@ -38,7 +38,7 @@ export default async function OrdersPage({
 }: {
   searchParams: Promise<{ page?: string; error?: string; notice?: string; warning?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const params = await searchParams;
   const requestedPage = positivePage(params.page);
   const data = await getCompanyOrders(token, requestedPage, PAGE_SIZE);

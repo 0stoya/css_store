@@ -1,5 +1,5 @@
 import { getRepeatOrderLists } from "@/lib/magento/repeat-orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import {
   addRepeatOrderListToCartAction,
   createRepeatOrderListAction,
@@ -15,7 +15,7 @@ export default async function RepeatOrdersPage({
 }: {
   searchParams: Promise<{ error?: string; notice?: string; warning?: string }>;
 }) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const [data, messages] = await Promise.all([
     getRepeatOrderLists(token),
     searchParams,

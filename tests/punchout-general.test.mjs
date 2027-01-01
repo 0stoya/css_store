@@ -137,7 +137,7 @@ function cart(items) {
   return {
     id: "cart-one", total_quantity: items.reduce((n, item) => n + item.quantity, 0),
     itemsV2: {items}, css_company_discount: {applied:false},
-    css_purchase_eligibility: {approval_status:"ALLOWED"},
+    css_purchase_eligibility: {approval_status:"ALLOWED", items:items.map(() => ({status:"ALLOWED"}))},
   };
 }
 function item({sku="SKU-A", variant=null, quantity=2, unit=5, row=10, currency="GBP"}={}) {
@@ -181,9 +181,43 @@ test("cXML return fails closed on missing UOM/UNSPSC, pricing discrepancy, disco
   discounted.css_company_discount.applied = true;
   assert.throws(() => serialize(discounted), /discount/i);
   const notAllowed = cart([item()]);
-  notAllowed.css_purchase_eligibility.approval_status="APPROVAL_REQUIRED";
+  notAllowed.css_purchase_eligibility.approval_status="NOT_ALLOWED";
   assert.throws(() => serialize(notAllowed), /eligible/i);
 });
+test("PunchOut sends approval to procurement while retaining product and price checks", () => {
+  const basket = cart([
+    item({sku:"A800/07", unit:2.89, row:5.78}),
+    item({variant:"MLPS/3200/NV/XS/1X", quantity:1, unit:14.76, row:14.76}),
+  ]);
+  const serialize = () => message.buildPunchOutOrderMessage({
+    cart:basket, profile:{...config.profiles[0], defaultUom:"EA", requireUnspsc:false},
+    session:{payloadId:"setup",buyerCookie:"abc"}, payloadId:"reply", timestamp:"2026-10-27T14:40:00Z",
+  });
+  assert.equal(message.canReturnPurchaseDecision({approval_status:"ALLOWED"}), true);
+  assert.equal(message.canReturnPurchaseDecision({approval_status:"APPROVAL_REQUIRED"}), false);
+  assert.equal(message.canReturnPurchaseDecision({approval_status:"ALLOWED", items:[{status:"NOT_ALLOWED"}]}), false);
+  const eligibility = basket.css_purchase_eligibility;
+  eligibility.approval_status = "APPROVAL_REQUIRED";
+  eligibility.items[0].status = "APPROVAL_REQUIRED";
+  assert.match(serialize(), /<Money currency="GBP">20.54<\/Money>/);
+  eligibility.items[1].status = "APPROVAL_REQUIRED";
+  assert.match(serialize(), /<SupplierPartID>MLPS\/3200\/NV\/XS\/1X</);
+  basket.itemsV2.items[0].prices.row_total.value = 9;
+  assert.throws(serialize, /reconcile/);
+  basket.itemsV2.items[0].prices.row_total.value = 5.78;
+  for (const status of ["NOT_ALLOWED", "UNKNOWN", null]) {
+    eligibility.items[1].status = status;
+    assert.throws(serialize, /eligible/);
+  }
+  eligibility.items = [];
+  assert.throws(serialize, /eligible/);
+  eligibility.items = [{status:"ALLOWED"}];
+  eligibility.approval_status = "UNKNOWN";
+  assert.throws(serialize, /eligible/);
+  basket.css_purchase_eligibility = null;
+  assert.throws(serialize, /eligible/);
+});
+
 test("store checkout source keeps both irrevocable submit branches behind a server guard", () => {
   for (const name of [
     "app/checkout/payment/actions.ts", "app/checkout/delivery/actions.ts",
@@ -205,6 +239,15 @@ test("reserved technical customer cannot checkout when browser PunchOut cookie e
     "@/lib/punchout/config": {getReservedPunchOutCustomerIds: () => [101, 102, 201]},
     "@/lib/punchout/browser-session": {getPunchOutBrowserToken: async () => cookie},
   });
+  const account = (id, cookie) => load(root, "lib/account-session.ts", {
+    "@/lib/session": {requireCustomerToken: async () => "customer-token"},
+    "@/lib/punchout/guard": build(id, cookie),
+    "next/navigation": {redirect: path => {throw new Error(path);}},
+  }).requireAccountToken();
+  await assert.rejects(account(101), /basket/);
+  await assert.rejects(account(999, "active-cookie"), /basket/);
+  await assert.rejects(account(null), /verify customer/);
+  assert.equal(await account(999), "customer-token");
   await assert.rejects(build(101).assertNormalCheckoutSession(), /reserved for PunchOut/i);
   await assert.doesNotReject(build(999).assertNormalCheckoutSession());
   await assert.rejects(build(999,"active-cookie").assertNormalCheckoutSession(), /purchasing system/i);
@@ -249,4 +292,22 @@ test("basket return rejects wrong origin before Magento reads and returns only t
   assert.ok(encoded);
   assert.match(Buffer.from(encoded,"base64").toString("utf8"), /<PunchOutOrderMessage>/);
   assert.doesNotMatch(response.body, /evil\.buyer\.test/);
+});
+
+test("account pages, actions, SSO and shopping links enforce PunchOut isolation", () => {
+  const source = name => fs.readFileSync(path.join(root, name), "utf8");
+  for (const name of fs.readdirSync(path.join(root, "app/account"), {recursive:true})) {
+    if (!/(^|\/)(page\.tsx|layout\.tsx|actions\.ts)$/.test(name)) continue;
+    const code = source("app/account/" + name);
+    assert.match(code, /await requireAccountToken\(/, name);
+    assert.doesNotMatch(code, /from "@\/lib\/session"/, name);
+  }
+  for (const route of ["start","authorize","callback"]) {
+    assert.match(source("app/api/auth/sso/" + route + "/route.ts"), /await assertNormalCheckoutSession\(/);
+  }
+  for (const name of ["components/site-header.tsx","components/site-footer.tsx","app/product/[sku]/page.tsx"]) {
+    assert.match(source(name), /await isPunchOutShopping\(token\)/);
+  }
+  assert.match(source("app/product/[sku]/actions.ts"), /await requireAccountToken\(formData\)/);
+  assert.match(source("app/basket/page.tsx"), /!punchout && !punchoutPrincipal && <ApprovalSummary/);
 });

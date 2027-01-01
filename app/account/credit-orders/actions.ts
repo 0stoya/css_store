@@ -9,7 +9,7 @@ import {
   readPoOutcome,
   setCreditOrderPurchaseOrderNumber,
 } from "@/lib/magento/credit-orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 
 type DetailSource = "ready" | "approvals" | "po" | undefined;
 
@@ -45,7 +45,7 @@ function detailSource(formData: FormData): DetailSource {
 }
 
 export async function creditOrderLifecycleAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const number = cleanNumber(formData.get("number"));
   const action = String(formData.get("action") || "").trim();
   const comment = String(formData.get("comment") || "").trim();
@@ -123,7 +123,7 @@ export async function creditOrderLifecycleAction(formData: FormData) {
 }
 
 export async function addCreditOrderCommentAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const number = cleanNumber(formData.get("number"));
   const comment = String(formData.get("comment") || "").trim();
   const from = detailSource(formData);
@@ -145,7 +145,7 @@ export async function addCreditOrderCommentAction(formData: FormData) {
 }
 
 export async function setCreditOrderPurchaseOrderNumberAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const number = cleanNumber(formData.get("number"));
   const purchaseOrderNumber = String(formData.get("purchase_order_number") || "").trim();
   const from = detailSource(formData);

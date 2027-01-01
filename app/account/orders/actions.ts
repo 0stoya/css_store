@@ -3,7 +3,7 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { getCustomerCartWriteContext } from "@/lib/magento/cart";
 import { repeatGroupedConfigurableOrder } from "@/lib/magento/repeat-orders";
-import { requireCustomerToken } from "@/lib/session";
+import { requireAccountToken } from "@/lib/account-session";
 import { getEmployeeCatalogueMode } from "@/lib/employee-catalogue";
 
 function message(error: unknown) {
@@ -17,7 +17,7 @@ function ordersRedirect(page: string, kind: "error" | "notice" | "warning", valu
 }
 
 export async function repeatOrderAction(formData: FormData) {
-  const token = await requireCustomerToken();
+  const token = await requireAccountToken();
   const orderNumber = String(formData.get("order_number") || "").trim();
   const page = String(formData.get("page") || "1").trim();
   if (!orderNumber) ordersRedirect(page, "error", "Missing order number.");
