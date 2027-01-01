@@ -40,6 +40,7 @@ export type CheckoutContext = {
   css_company_context: {
     customer_id: number | null;
     selected_company_id: number | null;
+    selected_company_user_id: number | null;
     companies: Array<{
       company_id: number;
       name: string | null;
@@ -70,6 +71,8 @@ export type CheckoutContext = {
     can_checkout: boolean;
     can_submit_credit_order: boolean;
     can_auto_approve_credit_order: boolean;
+    company_id: number | null;
+    company_user_id: number | null;
   };
 };
 
@@ -92,6 +95,7 @@ const CHECKOUT_CONTEXT = /* GraphQL */ `
     css_company_context {
       customer_id
       selected_company_id
+      selected_company_user_id
       companies {
         company_id
         name
@@ -142,7 +146,7 @@ const CHECKOUT_CONTEXT = /* GraphQL */ `
       }
       css_purchase_eligibility {
         approval_status
-        approval_reasons { code label requested available excess main_limit main_used rolling_limit rolling_used days }
+        approval_reasons { code product_id label requested available excess main_limit main_used rolling_limit rolling_used days }
         items {
           logical_product_id
           has_active_restriction
@@ -162,6 +166,8 @@ const CHECKOUT_CONTEXT = /* GraphQL */ `
       can_checkout
       can_submit_credit_order
       can_auto_approve_credit_order
+      company_id
+      company_user_id
     }
   }
 `;

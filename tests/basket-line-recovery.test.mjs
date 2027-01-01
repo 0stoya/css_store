@@ -277,3 +277,25 @@ test("legacy schemas retry the missing approval preview only for display queries
   await assert.rejects(m.client.magentoGraphQL("mutation StoreReviewPage { approval_reasons { code } }",{},token));
   assert.equal(m.calls.length, 1);
 });
+
+test("basket reads the same buyer's credit exemption without changing the decision", async()=>{
+  const {purchaseAllowanceView}=load(root,"lib/purchase-allowance.ts");
+  const eligibility={approval_status:"APPROVAL_REQUIRED",
+    approval_reasons:[{code:"NO_ALLOWANCE",label:"Mersea",product_id:44,requested:2}],
+    items:[{logical_product_id:44,requested_quantity:2,status:"APPROVAL_REQUIRED",
+      has_active_restriction:false,reason:"NO_ACTIVE_RESTRICTION"}]};
+  const data=context({...nativeCart,css_purchase_eligibility:eligibility});
+  Object.assign(data.css_company_context,{selected_company_id:9,selected_company_user_id:31});
+  data.css_ordering_capabilities={company_id:9,company_user_id:31,can_submit_credit_order:true,can_auto_approve_credit_order:true};
+  const f=fixture([{data}]);
+  const result=await f.basket.getBasketPageContext(token);
+  assert.equal(f.calls.length,1);
+  assert.match(f.calls[0].query,/css_ordering_capabilities\s*\{[^}]*can_auto_approve_credit_order/);
+  assert.match(f.calls[0].query,/approval_reasons\s*\{[^}]*product_id/);
+  const raw=result.cart.css_purchase_eligibility;
+  assert.equal(purchaseAllowanceView(raw,[],result.creditPreview),null);
+  assert.equal(purchaseAllowanceView(raw,[]).requiresApproval,true);
+  result.creditPreview.css_ordering_capabilities.company_id=10;
+  assert.equal(purchaseAllowanceView(raw,[],result.creditPreview).requiresApproval,true);
+  assert.deepEqual(json(raw),eligibility);
+});
