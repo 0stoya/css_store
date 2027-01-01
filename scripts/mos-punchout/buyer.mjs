@@ -7,7 +7,8 @@ export function check(value) {
 export const escape = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;")
   .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&apos;");
 
-export function setup(secret, callback) {
+export function setup(secret, callback, user="") {
+  check(typeof user==="string" && (!user || /^[A-Za-z0-9_-]{1,64}$/.test(user)));
   const id = randomUUID() + "@mos.test", cookie = randomUUID();
   const credential = (role, identity, extra="") =>
     '<'+role+'><Credential domain="NetworkID"><Identity>'+identity+'</Identity>'+extra+'</Credential>'+
@@ -18,7 +19,8 @@ export function setup(secret, callback) {
       '<SharedSecret>'+escape(secret)+'</SharedSecret>')+
     '</Header><Request deploymentMode="test"><PunchOutSetupRequest operation="create">'+
     '<BuyerCookie>'+cookie+'</BuyerCookie><BrowserFormPost><URL>'+escape(callback)+'</URL>'+
-    '</BrowserFormPost></PunchOutSetupRequest></Request></cXML>';
+    '</BrowserFormPost>'+(user?'<Extrinsic name="UniqueName">'+escape(user)+'</Extrinsic>':'')+
+    '</PunchOutSetupRequest></Request></cXML>';
   return {id,cookie,xml};
 }
 

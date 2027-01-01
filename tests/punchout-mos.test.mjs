@@ -64,11 +64,12 @@ test("MOS HTTP launch and single return with simulated Store transport",async t=
       req.end(form.toString());
     });
   }
-  const login=new URLSearchParams({access});
+  const login=new URLSearchParams({access,user:"test-buyer"});
   assert.equal(await submit("launch",login,"https://invalid.test"),400);
   assert.equal(await submit("launch","access=no"),400);
   assert.equal(await submit("launch",login),303);
   assert.equal(await submit("launch",login),409);
+  assert.ok(request.includes('<Extrinsic name="UniqueName">test-buyer</Extrinsic>'));
   assert.ok(request.includes(origin+"/_mos-buyer/return"));
   const basket=fixture({xml:request.replace(origin+"/_mos-buyer/return",callback)},secret,field);
   assert.equal(await submit("return",basket,"https://invalid.test"),400);
