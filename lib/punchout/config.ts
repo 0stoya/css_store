@@ -13,6 +13,7 @@ export type PunchOutProfile = {
   sharedSecret: string;
   secretDigest?: string;
   revision?: number;
+  inboundShipTo?: string;
   companyId: number;
   storeCode: string;
   customerIds: number[];

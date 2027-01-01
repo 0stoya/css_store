@@ -37,6 +37,10 @@ export async function runtimeConfig(env = process.env): Promise<PunchOutConfig> 
     profile.secretDigest = profiles[i].digest;
     profile.sharedSecret = "";
     profile.revision = profiles[i].revision;
+    if (profiles[i].inboundShipTo) {
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(profiles[i].inboundShipTo)) throw new Error("Invalid site code.");
+      profile.inboundShipTo = profiles[i].inboundShipTo;
+    }
   });
   return config;
 }
