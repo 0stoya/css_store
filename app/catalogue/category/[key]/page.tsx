@@ -1,3 +1,4 @@
+import { catalogueAllowances } from "@/lib/magento/catalogue-allowances";
 import Link from "@/components/store-link";
 import { notFound, redirect } from "next/navigation";
 import { CatalogueBadgeProvider } from "@/components/catalogue-badges";
@@ -32,9 +33,10 @@ export default async function CategoryPage({
   const policy = mode && selectedEmployee
     ? await getEmployeeCataloguePolicy(token, mode.companyId, selectedEmployee.employeeId)
     : null;
-  const categoryPage = await getCategoryPageContext(token, key, page, 24, policy?.skus ?? null);
+  const categoryPage = await getCategoryPageContext(token, key, page, 24, policy?.catalogueScope === "COMPANY_INHERITED" ? null : policy?.skus ?? null);
   const { category, products, selectedCompany: selected, customerName: name, hidePrice } = categoryPage;
   if (!category || !products) notFound();
+  const allowances = await catalogueAllowances(token, selected?.company_id, products.items);
 
   const routeKey = category.url_key || category.uid;
 
@@ -52,7 +54,7 @@ export default async function CategoryPage({
 
       <CatalogueBadgeProvider skus={products.items.map((product) => product.sku)}>
         <section className="product-grid" aria-label={`${category.name} products`}>
-          {products.items.map((product) => <ProductCard product={product} hidePrice={hidePrice} key={product.uid}/>)}
+          {products.items.map((product) => <ProductCard product={product} allowance={allowances.get(product.sku)} hidePrice={hidePrice} key={product.uid}/>)}
         </section>
       </CatalogueBadgeProvider>
       {!products.items.length ? <div className="empty card"><h2>No products found</h2><p className="muted">There are no products in this category at the moment.</p><p><Link className="button secondary" href="/catalogue">View all products</Link></p></div> : null}

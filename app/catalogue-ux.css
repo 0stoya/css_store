@@ -529,3 +529,27 @@
     transition: none;
   }
 }
+
+/* Keep the product's hit area and the disclosure button as separate controls. */
+.product.card { position: relative; isolation: isolate; }
+.product-title .catalogue-item-link { color: inherit; text-decoration: none; }
+.catalogue-item-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.catalogue-item-link:focus-visible::after { box-shadow: inset 0 0 0 3px #0063a6; border-radius: 17px; }
+.catalogue-allowance {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 2px 4px 2px 9px;
+  min-height: 34px;
+  border-radius: 9px;
+  font-size: .81rem;
+  font-weight: 700;
+  line-height: 1.3;
+  background: #edf9f3;
+  color: #075e46;
+}
+.catalogue-allowance > svg { flex: none; }
+.catalogue-allowance.is-full { background: #edf6ff; color: #00578f; }
+.catalogue-allowance.is-empty, .catalogue-allowance.is-over { background: #fff6df; color: #79530b; }
+.catalogue-allowance button { position: relative; z-index: 2; margin-left: auto; flex-shrink: 0; }

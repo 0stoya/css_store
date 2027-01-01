@@ -1,10 +1,13 @@
+import { BasketAllowance } from "@/components/basket-allowance";
+import { purchaseAllowanceView } from "@/lib/purchase-allowance";
+import { capped, previewLimit } from "@/lib/magento/employee-basket-limit";
 import Link from "@/components/store-link";
-import { ArrowLeft, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import { BasketImageProvider, BasketProductMedia, BasketProductTitleLink } from "@/components/basket-images";
 import { EmployeePicker } from "@/components/employee-picker";
-import { QuantityStepper } from "@/components/quantity-stepper";
+import { BasketEditing, BasketCheckout, BasketQuantity, BasketWriteButton } from "./quantity";
 import { BasketReloadButton } from "./reload-button";
-import { PurchaseAllowanceSummary } from "@/components/purchase-allowance-summary";
+import { ApprovalSummary } from "@/components/purchase-allowance-summary";
 import { SiteHeader } from "@/components/site-header";
 import { getBasketPageContext } from "@/lib/magento/basket-page";
 import { basketImageNeedsFallback } from "@/lib/magento/cart-images";
@@ -17,7 +20,6 @@ import { isReservedPunchOutCustomer } from "@/lib/punchout/guard";
 import {
   assignBasketItemEmployeeAction,
   removeBasketItemAction,
-  updateBasketItemAction,
 } from "./actions";
 
 export const metadata = { title: "Basket" };
@@ -77,6 +79,13 @@ export default async function BasketPage({
   ]);
   const { cart, ordering, selectedCompany: selected, customerName } = basket;
   const items = cart.itemsV2.items;
+  const preview = basket.recovery || punchout || punchoutPrincipal || !items.length
+    ? null : await previewLimit(token, ordering, { cartId: cart.id });
+  const approval = purchaseAllowanceView(cart.css_purchase_eligibility, items);
+  const buyerLimits = new Map(!ordering.usesEmployee && preview
+    ? approval?.rows.map(row => [row.logical_product_id, row] as const) : []);
+  const limits = new Map(preview?.limit?.lines.map(line => [line.uid, line]));
+  const exceedsAllowance = preview?.limit?.lines.some(line => line.quantity > line.maximum);
   const unverifiedItems = new Set(basket.recovery?.unverifiedItemUids || []);
   const fallbackSkus = items
     .filter((item) => basketImageNeedsFallback(item.product.small_image))
@@ -112,15 +121,16 @@ export default async function BasketPage({
         <h2>Your basket is empty</h2>
         <p className="muted">Browse the catalogue to add products to your order.</p>
         <p><Link className="button" href="/catalogue">Browse products</Link></p>
-      </section> : <div className="basket-layout basket-production-layout">
+      </section> : <BasketEditing key={JSON.stringify(items.map(item => item.uid))}><div className="basket-layout basket-production-layout">
         <BasketImageProvider skus={fallbackSkus}>
           <section className="basket-lines" aria-label="Basket items">
-            <PurchaseAllowanceSummary eligibility={cart.css_purchase_eligibility} items={items} />
+            <ApprovalSummary view={approval}/>
             {items.map((item) => {
             const assignedId = employeeId(item);
             const variantUnverified = unverifiedItems.has(item.uid);
             const effectiveSku = variantUnverified ? item.product.sku : item.configured_variant?.sku || item.product.sku;
             const activeAssignedId = assignedId !== null && activeEmployeeIds.has(assignedId) ? assignedId : null;
+            const lineLimit = limits.get(item.uid);
             const constraints = item.product.css_purchase_constraints;
             return <article className="card basket-line basket-production-line" key={item.uid}>
               <div className="basket-line-main">
@@ -146,6 +156,9 @@ export default async function BasketPage({
                     />
                   </h2>
                   <p className="muted small">{variantUnverified ? "Parent SKU" : "SKU"} {effectiveSku}</p>
+                  {!variantUnverified && preview && <BasketAllowance item={item} scope={scope}
+                    employee={ordering.usesEmployee} employeeName={preview.limit?.employee_name}
+                    line={lineLimit} buyerLimits={buyerLimits}/>}
                   {variantUnverified ? <p className="error" role="status">The selected variant could not be verified. Remove this item or reload the basket.</p> : null}
                   {item.configurable_options?.length ? <div className="basket-option-chips" aria-label="Selected options">
                     {item.configurable_options.map((option) => <span key={`${option.option_label}:${option.value_label}`}>
@@ -164,28 +177,18 @@ export default async function BasketPage({
               </div>
 
               <div className="basket-line-actions basket-production-actions">
-                <form action={updateBasketItemAction} className="basket-quantity-form"><StoreActionScope scope={scope}/>
-                  <input type="hidden" name="item_uid" value={item.uid}/>
-                  <QuantityStepper
-                    name="quantity"
-                    defaultValue={item.quantity}
-                    min={constraints?.minimum_quantity ?? 0.0001}
-                    max={constraints?.maximum_quantity ?? undefined}
-                    step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
-                    disabled={variantUnverified}
-                    compact
-                  />
-                  <button className="button secondary basket-update-button" type="submit" disabled={variantUnverified}>
-                    <RefreshCw size={15} aria-hidden="true"/>
-                    <span>Update</span>
-                  </button>
-                </form>
+                <BasketQuantity uid={item.uid} scope={scope} quantity={item.quantity}
+                  min={constraints?.minimum_quantity ?? 0.0001}
+                  max={capped(constraints?.maximum_quantity, lineLimit ? Math.max(lineLimit.maximum, item.quantity) : null)}
+                  step={constraints?.increments_enforced ? constraints.quantity_increment : "any"}
+                  disabled={variantUnverified}
+                />
                 <form action={removeBasketItemAction}><StoreActionScope scope={scope}/>
                   <input type="hidden" name="item_uid" value={item.uid}/>
-                  <button className="button secondary basket-remove-button" type="submit">
+                  <BasketWriteButton className="button secondary basket-remove-button">
                     <Trash2 size={16} aria-hidden="true"/>
                     <span>Remove</span>
-                  </button>
+                  </BasketWriteButton>
                 </form>
               </div>
 
@@ -195,7 +198,7 @@ export default async function BasketPage({
               {ordering.usesEmployee && ordering.multiEmployeeBasket && !basket.recovery ? <form action={assignBasketItemEmployeeAction} className="basket-employee-form basket-production-employee"><StoreActionScope scope={scope}/>
                 <input type="hidden" name="item_uid" value={item.uid}/>
                 <EmployeePicker employees={ordering.employees} defaultSelectedId={activeAssignedId}/>
-                <button className="button secondary" type="submit">Update Employee</button>
+                <BasketWriteButton className="button secondary">Update Employee</BasketWriteButton>
               </form> : null}
             </article>;
             })}
@@ -211,13 +214,15 @@ export default async function BasketPage({
               <div className="basket-grand-total"><dt>Grand total</dt><dd>{money(cart.prices?.grand_total)}</dd></div>
             </dl>
 
-            <div className="basket-checkout-action">
+            <BasketCheckout>
               {basket.recovery ? <>
                 <p className="error" role="status">Resolve the affected items and reload the basket before continuing.</p>
                 <button className="button" type="button" disabled>
                   {punchout ? "Return basket to purchasing system" : "Continue to checkout"}
                 </button>
-              </> : punchout ? <>
+              </> : preview?.error || exceedsAllowance ? (
+                <p className="error" role="alert">{preview?.error || "Reduce the highlighted quantities before checkout."}</p>
+              ) : punchout ? <>
                 <p className="muted small">Review your basket, then return it to your purchasing system for approval.</p>
                 <form method="POST" action="/api/punchout/return">
                   <button className="button" type="submit">Return basket to purchasing system <ArrowRight size={18} aria-hidden="true"/></button>
@@ -229,10 +234,10 @@ export default async function BasketPage({
                   <ArrowRight size={18} aria-hidden="true"/>
                 </Link>
               </>}
-            </div>
+            </BasketCheckout>
           </section>
         </aside>
-      </div>}
+      </div></BasketEditing>}
     </main>
   </>;
 }

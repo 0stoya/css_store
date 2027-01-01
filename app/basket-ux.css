@@ -315,3 +315,23 @@
     font-size: .95rem;
   }
 }
+
+.basket-checkout-action[inert] { opacity: .55; }
+.basket-save-status { align-self: end; min-width: 6rem; line-height: 48px; }
+@media (max-width: 640px) {
+  .basket-save-status { line-height: normal; }
+  .basket-save-status:empty { display: none; }
+}
+.basket-quantity-form [role="alert"] { color: var(--danger); max-width: 24ch; }
+.basket-quantity-form .quantity-stepper button:disabled { opacity: .45; cursor: not-allowed; }
+
+.basket-line-copy .basket-allowance {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.basket-line-copy .basket-allowance.is-over {
+  color: var(--danger);
+  background: #fff1f0;
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import { checkCatalogueChoice } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireCustomerToken, getStoreRedirect } from "@/lib/session";
 import { assertNormalCheckoutSession } from "@/lib/punchout/guard";
@@ -34,6 +35,7 @@ export async function selectEmployeeCatalogueAction(formData: FormData) {
       || !employee.purchase_control_role_id || employee.purchase_control_role_id <= 0) {
       throw new Error("This Employee has no Magento Purchase Role assigned. Ask your company administrator to assign one.");
     }
+    if (!mode.multiEmployeeBasket) await checkCatalogueChoice(token, employeeId);
     // This cookie records the chosen beneficiary; it is NOT a catalogue grant.
     // The destination /catalogue render validates the full live role product
     // policy once. Mutations and checkout independently revalidate in Magento.

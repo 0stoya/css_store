@@ -1,3 +1,4 @@
+import { catalogueAllowances } from "@/lib/magento/catalogue-allowances";
 import Link from "@/components/store-link";
 import { unstable_rethrow } from "next/navigation";
 import { CatalogueBadgeProvider } from "@/components/catalogue-badges";
@@ -85,9 +86,10 @@ export default async function CataloguePage({
   const allowedSkus = policy?.catalogueScope === "COMPANY_INHERITED"
     ? null : policy?.skus ?? null;
   const catalogue = await getCataloguePageContext(
-    token, searchTerm, page, 24, allowedSkus, policy !== null,
+    token, searchTerm, page, 24, allowedSkus,
   );
   const { products, selectedCompany: selected, customerName: name, hidePrice } = catalogue;
+  const allowances = await catalogueAllowances(token, selected?.company_id, products.items);
 
   return <>
     <SiteHeader customerName={name} companyName={selected?.name}/>
@@ -117,7 +119,7 @@ export default async function CataloguePage({
 
       <CatalogueBadgeProvider skus={products.items.map((product) => product.sku)}>
         <section className="product-grid" aria-label={searchTerm ? `Search results for ${searchTerm}` : "Products"}>
-          {products.items.map((product) => <ProductCard product={product} hidePrice={hidePrice} key={product.uid}/>)}
+          {products.items.map((product) => <ProductCard product={product} allowance={allowances.get(product.sku)} hidePrice={hidePrice} key={product.uid}/>)}
         </section>
       </CatalogueBadgeProvider>
       {!products.items.length ? <div className="empty card"><h2>No products found</h2><p className="muted">Try a different product name or SKU from the search in the header.</p>{searchTerm ? <p><Link className="button secondary" href="/catalogue">View all products</Link></p> : null}</div> : null}

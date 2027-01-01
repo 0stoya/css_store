@@ -60,6 +60,7 @@ async function simulate({
     "@/lib/session": { requireCustomerToken: async () => "test-customer-token", getStoreRedirect: async (redirect) => redirect },
     "@/lib/employee-delivery-review": { assertEmployeeDeliveryReviewComplete: async () => {} },
     "@/lib/controlled-employee-delivery": { assertControlledCartReady: async () => ({ controlled: false }) },
+    "@/lib/magento/employee-basket-limit": { checkBasket: async () => {} },
     "@/lib/employee-catalogue": { assertEmployeeCatalogueCartReady: async () => {} },
     "@/lib/magento/employee": {
       getEmployeeOrdering: async () => ({

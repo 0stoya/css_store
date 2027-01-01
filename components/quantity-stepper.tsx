@@ -15,6 +15,7 @@ export function QuantityStepper({
   disabled = false,
   compact = false,
   submitControl,
+  onValueChange,
 }: {
   name: string;
   label?: string;
@@ -26,6 +27,7 @@ export function QuantityStepper({
   firstPositiveValue?: number;
   disabled?: boolean;
   compact?: boolean;
+  onValueChange?: (value: string, source: "button" | "input") => void;
   submitControl?: {
     name: string;
     value: string;
@@ -66,6 +68,7 @@ export function QuantityStepper({
     );
     const next = precision ? Number(raw.toFixed(precision)) : raw;
     setValue(String(next));
+    onValueChange?.(String(next), "button");
   }
 
   const addDisabled = disabled
@@ -77,7 +80,7 @@ export function QuantityStepper({
     <label htmlFor={id}>{label}</label>
     <div className="quantity-control-row">
       <div className="quantity-stepper">
-        <button type="button" onClick={() => adjust(-1)} disabled={disabled} aria-label={`Decrease ${controlLabel.toLowerCase()}`}>
+        <button type="button" onClick={() => adjust(-1)} disabled={disabled || Boolean(onValueChange && numericValue <= min)} aria-label={`Decrease ${controlLabel.toLowerCase()}`}>
           <Minus size={16} strokeWidth={2.2}/>
         </button>
         <input
@@ -92,9 +95,12 @@ export function QuantityStepper({
           step={step}
           disabled={disabled}
           required={!disabled}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value);
+            onValueChange?.(event.target.value, "input");
+          }}
         />
-        <button type="button" onClick={() => adjust(1)} disabled={disabled} aria-label={`Increase ${controlLabel.toLowerCase()}`}>
+        <button type="button" onClick={() => adjust(1)} disabled={disabled || Boolean(onValueChange && max != null && numericValue >= max)} aria-label={`Increase ${controlLabel.toLowerCase()}`}>
           <Plus size={16} strokeWidth={2.2}/>
         </button>
       </div>

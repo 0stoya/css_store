@@ -1,5 +1,7 @@
 "use server";
 
+import { refresh } from "next/cache";
+import { checkBasket, checkReplacement, limitsEnabled } from "@/lib/magento/employee-basket-limit";
 import { redirect, unstable_rethrow } from "next/navigation";
 import {
   assignCartEmployee,
@@ -33,8 +35,7 @@ function employeeId(formData: FormData) {
   return id;
 }
 
-export async function updateBasketItemAction(formData: FormData) {
-  const go: (path: string) => never = await getStoreRedirect(redirect);
+async function changeQuantity(formData: FormData) {
   const token = await requireCustomerToken(formData);
   let failure: string | null = null;
 
@@ -45,11 +46,26 @@ export async function updateBasketItemAction(formData: FormData) {
 
     const cart = await getCustomerCartSummary(token);
     if (!cart.itemsV2.items.some((item) => item.uid === uid)) throw new Error("That basket item is no longer available.");
+    if (limitsEnabled()) {
+      await checkReplacement(token, await getEmployeeOrdering(token), cart.id, uid, quantity);
+    }
     await updateCartItem(token, cart.id, uid, quantity);
   } catch (error) {
     failure = message(error);
   }
 
+  return failure;
+}
+
+export async function autosaveQuantity(formData: FormData) {
+  const failure = await changeQuantity(formData);
+  refresh();
+  return failure;
+}
+
+export async function updateBasketItemAction(formData: FormData) {
+  const go: (path: string) => never = await getStoreRedirect(redirect);
+  const failure = await changeQuantity(formData);
   basketRedirect(go, failure ? "error" : "notice", failure || "Basket quantity updated.");
 }
 
@@ -86,6 +102,7 @@ export async function assignBasketEmployeeAction(formData: FormData) {
     if (!ordering.employees.some((employee) => employee.employee_id === id)) throw new Error("Choose an active Employee from this company.");
     if (!cart.itemsV2.items.length) throw new Error("The basket is empty.");
     await assertEmployeeCatalogueAssignment(token, id, cart.id);
+    await checkBasket(token, ordering, cart.id, id);
     await assignCartEmployee(token, cart.id, id);
   } catch (error) {
     failure = message(error);
