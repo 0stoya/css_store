@@ -4,7 +4,7 @@ const headings = {
   SHORT_TERM: "Short-term allowance exceeded",
   MAIN_LIMIT: "Main allowance exceeded",
   BOTH_LIMITS: "Main and short-term allowances exceeded",
-  NO_ALLOWANCE: "No purchase allowance assigned",
+  NO_ALLOWANCE: "Your company requires approval for this item.",
   COMPANY_POLICY: "Company policy requires approval",
   VALUE_THRESHOLD: "Order value exceeds the approval threshold",
   UNVERIFIED: "Purchase allowance could not be verified",
