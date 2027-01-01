@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCustomerToken, setCustomerToken } from "@/lib/session";
 import { setPunchOutBrowserToken } from "@/lib/punchout/browser-session";
-import { getPunchOutConfig } from "@/lib/punchout/config";
+import { runtimeConfig } from "@/lib/punchout/managed";
 import { clearLeasedPunchOutCart, verifyPunchOutCustomerToken } from "@/lib/punchout/customer-session";
 import { assertPunchOutMagentoGraphQlReady, exchangePunchOutCustomerSession } from "@/lib/punchout/fluid-session";
 import { PunchOutSessionStore } from "@/lib/punchout/session";
@@ -18,7 +18,7 @@ function reply(status: number, message?: string) {
 }
 export async function GET(_request: Request, {params}: {params: Promise<{token:string}>}) {
   let config;
-  try { config = getPunchOutConfig(); } catch { return reply(503); }
+  try { config = await runtimeConfig(); } catch { return reply(503); }
   if (!config.enabled) return reply(404);
   const entry = (await params).token;
   if (!PATTERN.test(entry)) return reply(404);
@@ -28,7 +28,7 @@ export async function GET(_request: Request, {params}: {params: Promise<{token:s
   try {
     const pending = db.peekEntry(entry);
     const profile = config.profiles.find((p) => p.id === pending?.profileId);
-    if (!pending || !profile || pending.companyId !== profile.companyId ||
+    if (!pending || !profile || pending.revision !== profile.revision || pending.companyId !== profile.companyId ||
         pending.storeCode !== profile.storeCode || !profile.customerIds.includes(pending.customerId)) return reply(410);
     // Preauthenticated is solely a local development bridge. Verify BEFORE consuming token.
     if (config.authMode === "preauthenticated") {

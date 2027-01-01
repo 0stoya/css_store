@@ -11,6 +11,8 @@ export type PunchOutProfile = {
   id: string;
   credentials: { from: PunchOutCredential; to: PunchOutCredential; sender: PunchOutCredential };
   sharedSecret: string;
+  secretDigest?: string;
+  revision?: number;
   companyId: number;
   storeCode: string;
   customerIds: number[];

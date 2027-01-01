@@ -5,6 +5,7 @@ import type { ValidatedPunchOutSetup } from "@/lib/punchout/security";
 
 export type PunchOutSessionStatus = "CREATED" | "ACTIVE" | "RETURNED" | "EXPIRED";
 export type PunchOutSession = {
+  revision?: number;
   id: string; profileId: string; payloadId: string; buyerCookie: string;
   browserFormPost: string; buyerIdentity: string; customerId: number;
   companyId: number; storeCode: string; createdAt: number; expiresAt: number;
@@ -20,6 +21,7 @@ const tokenHash = (value: string) => createHash("sha256").update(value, "utf8").
 const newToken = () => randomBytes(32).toString("base64url");
 function toSession(row: Record<string, unknown>): PunchOutSession {
   return {
+    revision: Number(row.profile_revision) || undefined,
     id: String(row.id), profileId: String(row.profile_id),
     payloadId: String(row.payload_id), buyerCookie: String(row.buyer_cookie),
     browserFormPost: String(row.browser_form_post), buyerIdentity: String(row.buyer_identity),
@@ -48,6 +50,18 @@ export class PunchOutSessionStore {
       "status TEXT NOT NULL CHECK (status IN ('CREATED','ACTIVE','RETURNED','EXPIRED'))",
       ")",
     ].join(" "));
+    const hasRevision = () => this.db.prepare("PRAGMA table_info(punchout_session)").all().some(c=>c.name==="profile_revision");
+    if (!hasRevision()) {
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        if (!hasRevision()) this.db.exec("ALTER TABLE punchout_session ADD COLUMN profile_revision INTEGER");
+        this.db.exec("COMMIT");
+      } catch (error) {
+        this.db.exec("ROLLBACK");
+        this.db.close();
+        throw error;
+      }
+    }
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS punchout_profile_payload ON punchout_session(profile_id, payload_id)");
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS punchout_active_customer ON punchout_session(customer_id) WHERE status IN ('CREATED','ACTIVE')");
     this.db.exec("CREATE INDEX IF NOT EXISTS punchout_session_purge ON punchout_session(purge_at)");
@@ -75,12 +89,12 @@ export class PunchOutSessionStore {
       this.db.prepare([
         "INSERT INTO punchout_session (",
         "id,profile_id,entry_token_hash,payload_id,buyer_cookie,browser_form_post,buyer_identity,",
-        "customer_id,company_id,store_code,created_at,expires_at,purge_at,status",
-        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'CREATED')",
+        "customer_id,company_id,store_code,created_at,expires_at,purge_at,profile_revision,status",
+        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'CREATED')",
       ].join(" ")).run(
         id, profile.id, tokenHash(entryToken), setup.payloadId, setup.buyerCookie,
         setup.browserFormPost, setup.from.identity, customerId, profile.companyId,
-        profile.storeCode, nowMs, expiresAt, purgeAt,
+        profile.storeCode, nowMs, expiresAt, purgeAt, profile.revision ?? null,
       );
       this.db.exec("COMMIT");
       return { id, entryToken, customerId, expiresAt };
